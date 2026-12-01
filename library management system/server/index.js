@@ -45,6 +45,15 @@ const bookFields = [
   'edition', 'publicationYear', 'language', 'pages', 'description', 'keywords', 'coverImage',
   'accessionNumber', 'rackNumber', 'shelfNumber', 'accessStatus', 'status',
 ]
+const engineeringCategory = 'Electrical Engineering'
+const engineeringSubjects = [
+  'Electrical Machines',
+  'Power Systems',
+  'Power Electronics',
+  'Control Systems',
+  'Electrical Measurements',
+  'Network Theory',
+]
 function receiveResource(request, directory = uploadDirectory, allowedExtensions = Object.keys(resourceFileTypes)) {
   mkdirSync(directory, { recursive: true })
   return new Promise((resolveUpload, rejectUpload) => {
@@ -654,11 +663,14 @@ function seedDatabase(database) {
 }
 
 function migrateBookRelations(database) {
+  const categoryId = ensureCatalogValue(database, 'category', engineeringCategory)
+  for (const subject of engineeringSubjects) ensureCatalogValue(database, 'subject', subject)
   const books = database.prepare('SELECT * FROM books').all()
   for (const book of books) {
-    const categoryId = book.category_id ?? ensureCatalogValue(database, 'category', book.category)
-    const subjectId = book.subject_id ?? ensureCatalogValue(database, 'subject', book.subject)
-    database.prepare('UPDATE books SET category_id = ?, subject_id = ? WHERE id = ?').run(categoryId, subjectId, book.id)
+    const subject = String(book.subject ?? '').trim() || 'Electrical Engineering (General)'
+    const subjectId = ensureCatalogValue(database, 'subject', subject)
+    database.prepare('UPDATE books SET category = ?, department = ?, subject = ?, category_id = ?, subject_id = ? WHERE id = ?')
+      .run(engineeringCategory, engineeringCategory, subject, categoryId, subjectId, book.id)
     let copies = database.prepare('SELECT id FROM book_copies WHERE book_id = ?').all(book.id)
     while (copies.length < book.totalCopies) {
       database.prepare("INSERT INTO book_copies (id, book_id, accession_number, status) VALUES (?, ?, '', 'available')").run(randomBytes(16).toString('hex'), book.id)
@@ -673,6 +685,7 @@ function migrateBookRelations(database) {
       database.prepare('UPDATE borrow_records SET copy_id = ? WHERE id = ?').run(copy.id, loan.id)
     }
   }
+  database.prepare("DELETE FROM book_categories WHERE kind = 'category' AND id <> ?").run(categoryId)
 }
 
 function hashPassword(password) {
@@ -1485,19 +1498,23 @@ function createLibraryServer({
         requireAdmin()
         const body = await readJson(request)
         const id = body.id || randomBytes(16).toString('hex')
-        const values = bookFields.map((field) => body[field] ?? '')
+        const values = bookFields.map((field) => field === 'department' || field === 'category'
+          ? engineeringCategory
+          : body[field] ?? '')
         const title = requiredText(body.title, 'Book title')
         const author = requiredText(body.author, 'Author')
         const isbn = requiredText(body.isbn, 'ISBN', 40)
+        const subject = requiredText(body.subject, 'Subject', 100)
+        values[bookFields.indexOf('subject')] = subject
         const totalCopies = Number(body.totalCopies)
         if (!Number.isInteger(totalCopies) || totalCopies < 1) throw Object.assign(new Error('Total copies must be a positive whole number.'), { status: 400 })
-        const activeLoans = database.prepare("SELECT COUNT(*) AS count FROM borrow_records WHERE book_id = ? AND status = 'issued'").get(id).count
-        if (totalCopies < activeLoans) throw Object.assign(new Error('Total copies cannot be less than active loans.'), { status: 400 })
+        const committedCopies = database.prepare("SELECT COUNT(*) AS count FROM borrow_records WHERE book_id = ? AND status IN ('issued', 'requested')").get(id).count
+        if (totalCopies < committedCopies) throw Object.assign(new Error('Total copies cannot be less than copies committed to active loans and pending requests.'), { status: 400 })
         const columns = ['id', ...bookFields, 'totalCopies']
         const sql = `INSERT INTO books (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')}) ON CONFLICT(id) DO UPDATE SET ${columns.slice(1).map((field) => `${field} = excluded.${field}`).join(', ')}`
         database.prepare(sql).run(id, title, author, isbn, ...values.slice(3), totalCopies)
         const categoryId = ensureCatalogValue(database, 'category', body.category)
-        const subjectId = ensureCatalogValue(database, 'subject', body.subject)
+        const subjectId = ensureCatalogValue(database, 'subject', subject)
         database.prepare('UPDATE books SET category_id = ?, subject_id = ? WHERE id = ?').run(categoryId, subjectId, id)
         let copies = database.prepare('SELECT id, status FROM book_copies WHERE book_id = ? ORDER BY rowid').all(id)
         while (copies.length < totalCopies) {
@@ -1972,12 +1989,17 @@ function createLibraryServer({
         const body = await readJson(request)
         if (!['category', 'subject'].includes(body.kind)) throw Object.assign(new Error('Choose a category or subject.'), { status: 400 })
         const name = requiredText(body.name, 'Name', 100)
+        if (body.kind === 'category' && name.toLowerCase() !== engineeringCategory.toLowerCase()) {
+          throw Object.assign(new Error(`The only book category is ${engineeringCategory}.`), { status: 400 })
+        }
         const id = ensureCatalogValue(database, body.kind, name)
         return json(response, 200, { id, kind: body.kind, name })
       }
       const catalogValueMatch = path.match(/^\/api\/categories\/([^/]+)$/)
       if (catalogValueMatch && method === 'DELETE') {
         requireAdmin()
+        const catalogValue = database.prepare('SELECT kind FROM book_categories WHERE id = ?').get(catalogValueMatch[1])
+        if (!catalogValue || catalogValue.kind !== 'subject') throw Object.assign(new Error('The Electrical Engineering category cannot be deleted.'), { status: 400 })
         const inUse = database.prepare('SELECT id FROM books WHERE category_id = ? OR subject_id = ? LIMIT 1').get(catalogValueMatch[1], catalogValueMatch[1])
         if (inUse) throw Object.assign(new Error('This category or subject is assigned to books.'), { status: 409 })
         database.prepare('DELETE FROM book_categories WHERE id = ?').run(catalogValueMatch[1])

@@ -202,13 +202,28 @@ test('secures roles and keeps circulation counts in sync', async () => {
   assert.equal(announcement.body.recipients, 1)
   const studentDatabase = await request('/api/database', { cookie: registration.cookie })
   assert.match(studentDatabase.body.notifications[0].message, /Library hours begin at 8 AM/)
+  const engineeringCatalog = await request('/api/database', { cookie: adminCookie })
+  assert.deepEqual(engineeringCatalog.body.categories.map((item) => item.name), ['Electrical Engineering'])
+  for (const subject of ['Electrical Machines', 'Power Systems', 'Power Electronics', 'Control Systems', 'Electrical Measurements', 'Network Theory']) {
+    assert.ok(engineeringCatalog.body.subjects.some((item) => item.name === subject))
+  }
+  const secondCategory = await request('/api/categories', {
+    method: 'POST',
+    cookie: adminCookie,
+    body: JSON.stringify({ kind: 'category', name: 'Computer Science' }),
+  })
+  assert.equal(secondCategory.response.status, 400)
 
   const book = await request('/api/books', {
     method: 'POST',
     cookie: adminCookie,
-    body: JSON.stringify({ title: 'Test Book', author: 'Test Author', isbn: '9780000000001', category: 'Testing', totalCopies: 1 }),
+    body: JSON.stringify({ title: 'Test Book', author: 'Test Author', isbn: '9780000000001', subject: 'Electrical Machines', department: 'Computer Science', category: 'Testing', totalCopies: 1 }),
   })
   assert.equal(book.response.status, 200)
+  const savedBook = (await request('/api/database', { cookie: adminCookie })).body.books.find((item) => item.id === book.body.id)
+  assert.equal(savedBook.category, 'Electrical Engineering')
+  assert.equal(savedBook.department, 'Electrical Engineering')
+  assert.equal(savedBook.subject, 'Electrical Machines')
 
   const denied = await request('/api/books', {
     method: 'POST',
@@ -998,6 +1013,9 @@ test('migrates earlier SQLite catalog and resource schemas', () => {
   assert.equal(migrated.prepare('SELECT COUNT(*) AS count FROM borrow_records WHERE id = ?').get('legacy-record').count, 1)
   const preservedRecord = migrated.prepare('SELECT student_name, student_usn, status FROM borrow_records WHERE id = ?').get('legacy-record')
   assert.deepEqual({ ...preservedRecord }, { student_name: 'Legacy Student', student_usn: 'OLD001', status: 'returned' })
+  const migratedBook = migrated.prepare('SELECT category, department, subject FROM books WHERE id = ?').get('legacy-book')
+  assert.deepEqual({ ...migratedBook }, { category: 'Electrical Engineering', department: 'Electrical Engineering', subject: 'Electrical Engineering (General)' })
+  assert.deepEqual(migrated.prepare("SELECT name FROM book_categories WHERE kind = 'category'").all().map((item) => item.name), ['Electrical Engineering'])
   assert.equal(migrated.prepare('PRAGMA foreign_key_list(borrow_records)').all().some((key) => key.table === 'users'), false)
   migrated.close()
 })
