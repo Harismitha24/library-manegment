@@ -766,62 +766,6 @@ export function NotificationsPage() {
   </>
 }
 
-export function CategoriesSubjectsPage() {
-  const { database, refresh, notify } = useApp()
-  const [subject, setSubject] = useState('')
-  const [error, setError] = useState('')
-
-  async function add(event) {
-    event.preventDefault()
-    const name = subject.trim()
-    if (!name) return
-    setError('')
-    try {
-      await api.saveCatalogValue('subject', name)
-      await refresh()
-      setSubject('')
-      notify('Subject saved.')
-    } catch (issue) {
-      setError(issue.message)
-    }
-  }
-
-  async function remove(item) {
-    if (!window.confirm(`Delete the subject “${item.name}”?`)) return
-    try {
-      await api.deleteCatalogValue(item.id)
-      await refresh()
-      notify('Subject removed.')
-    } catch (issue) {
-      notify(issue.message, 'error')
-    }
-  }
-
-  return <>
-    <PageHeader eyebrow="Department library" title="Electrical and Electronics Engineering." description="One fixed category with subjects and their book records." />
-    {error && <p className="form-error mb-4" role="alert">{error}</p>}
-    <section className="card mb-5 overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-[#edf0ec] px-5 py-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#edf5ef] text-forest"><BookOpen size={17} /></div>
-        <div><p className="text-sm font-semibold">Electrical and Electronics Engineering</p><p className="mt-1 text-[10px] text-muted">The only main category for this library</p></div>
-      </div>
-      <form className="flex flex-col gap-3 border-b border-[#edf0ec] p-5 sm:flex-row sm:items-end" onSubmit={add}>
-        <label className="field-label flex-1">Add a subject<input className="input" required maxLength={100} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="e.g. Power Systems" /></label>
-        <Button type="submit"><Plus size={15} /> Add subject</Button>
-      </form>
-      <div className="divide-y divide-[#edf0ec]">{database.subjects.map((item) => {
-        const titleCount = database.books.filter((book) => book.subject.toLowerCase() === item.name.toLowerCase()).length
-        return <div key={item.id} className="flex items-center justify-between gap-3 px-5 py-3">
-          <div><p className="text-xs font-medium">{item.name}</p><p className="mt-1 text-[10px] text-muted">{titleCount} {titleCount === 1 ? 'book title' : 'book titles'}</p></div>
-          <ActionIcon title={`Delete subject ${item.name}`} danger onClick={() => remove(item)}><Trash2 size={15} /></ActionIcon>
-        </div>
-      })}</div>
-      {!database.subjects.length && <p className="p-5 text-xs text-muted">No subjects yet. Add one to start organizing book titles.</p>}
-    </section>
-    <ManageBooks />
-  </>
-}
-
 export function ManageLibrariansPage() {
   const { database, refresh, notify, user } = useApp()
   const [values, setValues] = useState({ name: '', usn: '', email: '', password: '' })

@@ -213,6 +213,17 @@ test('secures roles and keeps circulation counts in sync', async () => {
     body: JSON.stringify({ kind: 'category', name: 'Computer Science' }),
   })
   assert.equal(secondCategory.response.status, 400)
+  const standaloneSubject = await request('/api/categories', {
+    method: 'POST',
+    cookie: adminCookie,
+    body: JSON.stringify({ kind: 'subject', name: 'Unattached Subject' }),
+  })
+  assert.equal(standaloneSubject.response.status, 400)
+  const standaloneSubjectDeletion = await request(`/api/categories/${engineeringCatalog.body.subjects[0].id}`, {
+    method: 'DELETE',
+    cookie: adminCookie,
+  })
+  assert.equal(standaloneSubjectDeletion.response.status, 400)
 
   const firstCatalogRecord = await request('/api/books', {
     method: 'POST',

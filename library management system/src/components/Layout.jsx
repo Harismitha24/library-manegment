@@ -23,7 +23,6 @@ const adminLinks = [
   { to: '/admin/students', label: 'Manage students', icon: Users },
   { to: '/admin/librarians', label: 'Manage librarians', icon: Settings2 },
   { to: '/admin/issues', label: 'Book circulation', icon: Boxes },
-  { to: '/admin/catalog', label: 'Categories & subjects', icon: BookOpen },
   { to: '/admin/reports', label: 'Reports', icon: ArrowUpRight },
   { to: '/admin/notifications', label: 'Notifications', icon: CircleHelp },
   { to: '/admin/settings', label: 'Settings', icon: Settings2 },

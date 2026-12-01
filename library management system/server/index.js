@@ -2017,23 +2017,22 @@ function createLibraryServer({
       if (path === '/api/categories' && method === 'POST') {
         requireAdmin()
         const body = await readJson(request)
-        if (!['category', 'subject'].includes(body.kind)) throw Object.assign(new Error('Choose a category or subject.'), { status: 400 })
+        if (body.kind !== 'category') throw Object.assign(new Error('Subjects are managed through book records.'), { status: 400 })
         const name = requiredText(body.name, 'Name', 100)
-        if (body.kind === 'category' && name.toLowerCase() !== engineeringCategory.toLowerCase()) {
+        if (name.toLowerCase() !== engineeringCategory.toLowerCase()) {
           throw Object.assign(new Error(`The only book category is ${engineeringCategory}.`), { status: 400 })
         }
-        const id = ensureCatalogValue(database, body.kind, name)
-        return json(response, 200, { id, kind: body.kind, name })
+        const id = ensureCatalogValue(database, 'category', name)
+        return json(response, 200, { id, kind: 'category', name })
       }
       const catalogValueMatch = path.match(/^\/api\/categories\/([^/]+)$/)
       if (catalogValueMatch && method === 'DELETE') {
         requireAdmin()
         const catalogValue = database.prepare('SELECT kind FROM book_categories WHERE id = ?').get(catalogValueMatch[1])
-        if (!catalogValue || catalogValue.kind !== 'subject') throw Object.assign(new Error('The Electrical Engineering category cannot be deleted.'), { status: 400 })
-        const inUse = database.prepare('SELECT id FROM books WHERE category_id = ? OR subject_id = ? LIMIT 1').get(catalogValueMatch[1], catalogValueMatch[1])
-        if (inUse) throw Object.assign(new Error('This category or subject is assigned to books.'), { status: 409 })
-        database.prepare('DELETE FROM book_categories WHERE id = ?').run(catalogValueMatch[1])
-        return json(response, 200, { ok: true })
+        if (!catalogValue) throw Object.assign(new Error('Catalog record not found.'), { status: 404 })
+        throw Object.assign(new Error(catalogValue.kind === 'category'
+          ? 'The Electrical and Electronics Engineering category cannot be deleted.'
+          : 'Subjects are managed through book records.'), { status: 400 })
       }
       const studentMatch = path.match(/^\/api\/admin\/students\/([^/]+)$/)
       if (studentMatch && method === 'DELETE') {

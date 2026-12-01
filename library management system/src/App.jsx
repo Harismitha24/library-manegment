@@ -11,7 +11,6 @@ const RegisterPage = lazy(() => import('./pages/AuthPages').then((pages) => ({ d
 const AdminSetupPage = lazy(() => import('./pages/AuthPages').then((pages) => ({ default: pages.AdminSetupPage })))
 const AdminRecoveryPage = lazy(() => import('./pages/AuthPages').then((pages) => ({ default: pages.AdminRecoveryPage })))
 const AdminDashboard = lazy(() => import('./pages/AdminPages').then((pages) => ({ default: pages.AdminDashboard })))
-const CategoriesSubjectsPage = lazy(() => import('./pages/AdminPages').then((pages) => ({ default: pages.CategoriesSubjectsPage })))
 const IssueReturnPage = lazy(() => import('./pages/AdminPages').then((pages) => ({ default: pages.IssueReturnPage })))
 const ManageBooks = lazy(() => import('./pages/AdminPages').then((pages) => ({ default: pages.ManageBooks })))
 const ManageLibrariansPage = lazy(() => import('./pages/AdminPages').then((pages) => ({ default: pages.ManageLibrariansPage })))
@@ -97,7 +96,7 @@ function AppRoutes() {
         <Route path="/admin/resources" element={<AdminRoute><ManageResources /></AdminRoute>} />
         <Route path="/admin/students" element={<AdminRoute><ManageStudents /></AdminRoute>} />
         <Route path="/admin/librarians" element={<AdminRoute><ManageLibrariansPage /></AdminRoute>} />
-        <Route path="/admin/catalog" element={<AdminRoute><CategoriesSubjectsPage /></AdminRoute>} />
+        <Route path="/admin/catalog" element={<AdminRoute><Navigate to="/admin/books" replace /></AdminRoute>} />
         <Route path="/admin/reports" element={<AdminRoute><ReportsPage /></AdminRoute>} />
         <Route path="/admin/notifications" element={<AdminRoute><NotificationsPage /></AdminRoute>} />
         <Route path="/admin/settings" element={<AdminRoute><SettingsPage /></AdminRoute>} />

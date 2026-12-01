@@ -141,8 +141,6 @@ export const getAdminSettings = () => request('/admin/settings')
 export const saveAdminSettings = (settings) => request('/admin/settings', send('PUT', settings))
 export const createLibrarian = (details) => request('/admin/librarians', send('POST', details))
 export const setLibrarianActive = (librarianId, active) => request(`/admin/librarians/${encodeURIComponent(librarianId)}`, send('PATCH', { active }))
-export const saveCatalogValue = (kind, name) => request('/categories', send('POST', { kind, name }))
-export const deleteCatalogValue = (id) => request(`/categories/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const setFavourite = (bookId, saved) => request(`/favourites/${encodeURIComponent(bookId)}`, { method: saved ? 'POST' : 'DELETE' })
 export const setResourceFavourite = (resourceKind, resourceId, saved) => request('/resource-favourites', {
   ...send('POST', { resourceKind, resourceId }),
