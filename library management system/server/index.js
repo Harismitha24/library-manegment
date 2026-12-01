@@ -45,7 +45,7 @@ const bookFields = [
   'edition', 'publicationYear', 'language', 'pages', 'description', 'keywords', 'coverImage',
   'accessionNumber', 'rackNumber', 'shelfNumber', 'accessStatus', 'status',
 ]
-const engineeringCategory = 'Electrical Engineering'
+const engineeringCategory = 'Electrical and Electronics Engineering'
 const engineeringSubjects = [
   'Electrical Machines',
   'Power Systems',
@@ -450,8 +450,9 @@ function createDatabase(path = databasePath) {
     CREATE TABLE IF NOT EXISTS borrow_records (
       id TEXT PRIMARY KEY,
       student_id TEXT NOT NULL,
-      book_id TEXT NOT NULL REFERENCES books(id),
-      copy_id TEXT REFERENCES book_copies(id),
+      book_id TEXT REFERENCES books(id) ON DELETE SET NULL,
+      copy_id TEXT REFERENCES book_copies(id) ON DELETE SET NULL,
+      book_title TEXT NOT NULL DEFAULT '',
       issue_date TEXT NOT NULL,
       due_date TEXT NOT NULL,
       request_date TEXT NOT NULL DEFAULT '',
@@ -524,8 +525,29 @@ function createDatabase(path = databasePath) {
     CREATE INDEX IF NOT EXISTS borrow_student_status ON borrow_records(student_id, status);
     CREATE INDEX IF NOT EXISTS borrow_due_date ON borrow_records(due_date, status);
   `)
+  const columnMigrations = {
+    pdf_resources: { resource_type: "TEXT NOT NULL DEFAULT 'pdf'", department: "TEXT NOT NULL DEFAULT ''", semester: "TEXT NOT NULL DEFAULT ''", file_size: 'INTEGER NOT NULL DEFAULT 0', subject_code: "TEXT NOT NULL DEFAULT ''", scheme: "TEXT NOT NULL DEFAULT ''", exam_year: "TEXT NOT NULL DEFAULT ''", upload_key: "TEXT NOT NULL DEFAULT ''" },
+    video_resources: { department: "TEXT NOT NULL DEFAULT ''", semester: "TEXT NOT NULL DEFAULT ''" },
+    external_resources: { department: "TEXT NOT NULL DEFAULT ''", semester: "TEXT NOT NULL DEFAULT ''" },
+    document_resources: { resource_type: "TEXT NOT NULL DEFAULT ''", subject_code: "TEXT NOT NULL DEFAULT ''", scheme: "TEXT NOT NULL DEFAULT ''", exam_year: "TEXT NOT NULL DEFAULT ''", upload_key: "TEXT NOT NULL DEFAULT ''" },
+    borrow_records: { copy_id: 'TEXT REFERENCES book_copies(id) ON DELETE SET NULL', book_title: "TEXT NOT NULL DEFAULT ''", request_date: "TEXT NOT NULL DEFAULT ''", student_name: "TEXT NOT NULL DEFAULT ''", student_usn: "TEXT NOT NULL DEFAULT ''", student_email: "TEXT NOT NULL DEFAULT ''", student_department: "TEXT NOT NULL DEFAULT ''" },
+    notifications: { type: "TEXT NOT NULL DEFAULT 'general'", related_id: 'TEXT' },
+  }
+  for (const [table, columns] of Object.entries(columnMigrations)) {
+    const existingColumns = new Set(database.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name))
+    for (const [column, definition] of Object.entries(columns)) {
+      if (!existingColumns.has(column)) database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    }
+  }
   const borrowForeignKeys = database.prepare('PRAGMA foreign_key_list(borrow_records)').all()
-  if (borrowForeignKeys.some((foreignKey) => foreignKey.table === 'users' && foreignKey.from === 'student_id')) {
+  const borrowColumns = database.prepare('PRAGMA table_info(borrow_records)').all()
+  const bookForeignKey = borrowForeignKeys.find((foreignKey) => foreignKey.table === 'books' && foreignKey.from === 'book_id')
+  const copyForeignKey = borrowForeignKeys.find((foreignKey) => foreignKey.table === 'book_copies' && foreignKey.from === 'copy_id')
+  const needsBorrowMigration = borrowForeignKeys.some((foreignKey) => foreignKey.table === 'users' && foreignKey.from === 'student_id')
+    || borrowColumns.find((column) => column.name === 'book_id')?.notnull
+    || bookForeignKey?.on_delete !== 'SET NULL'
+    || copyForeignKey?.on_delete !== 'SET NULL'
+  if (needsBorrowMigration) {
     database.exec('PRAGMA foreign_keys = OFF')
     try {
       database.exec(`
@@ -536,8 +558,9 @@ function createDatabase(path = databasePath) {
         CREATE TABLE borrow_records (
           id TEXT PRIMARY KEY,
           student_id TEXT NOT NULL,
-          book_id TEXT NOT NULL REFERENCES books(id),
-          copy_id TEXT REFERENCES book_copies(id),
+          book_id TEXT REFERENCES books(id) ON DELETE SET NULL,
+          copy_id TEXT REFERENCES book_copies(id) ON DELETE SET NULL,
+          book_title TEXT NOT NULL DEFAULT '',
           issue_date TEXT NOT NULL,
           due_date TEXT NOT NULL,
           request_date TEXT NOT NULL DEFAULT '',
@@ -549,8 +572,11 @@ function createDatabase(path = databasePath) {
           status TEXT NOT NULL CHECK (status IN ('requested', 'issued', 'rejected', 'returned')),
           fine INTEGER NOT NULL DEFAULT 0
         );
-        INSERT INTO borrow_records (id, student_id, book_id, copy_id, issue_date, due_date, return_date, status, fine)
-          SELECT id, student_id, book_id, copy_id, issue_date, due_date, return_date, status, fine
+        INSERT INTO borrow_records
+          (id, student_id, book_id, copy_id, book_title, issue_date, due_date, request_date, student_name, student_usn, student_email, student_department, return_date, status, fine)
+          SELECT id, student_id, book_id, copy_id,
+            COALESCE(NULLIF(book_title, ''), (SELECT title FROM books WHERE books.id = borrow_records_legacy.book_id), ''),
+            issue_date, due_date, request_date, student_name, student_usn, student_email, student_department, return_date, status, fine
           FROM borrow_records_legacy;
         DROP TABLE borrow_records_legacy;
         CREATE INDEX borrow_student_status ON borrow_records(student_id, status);
@@ -564,20 +590,9 @@ function createDatabase(path = databasePath) {
       database.exec('PRAGMA foreign_keys = ON')
     }
   }
-  const columnMigrations = {
-    pdf_resources: { resource_type: "TEXT NOT NULL DEFAULT 'pdf'", department: "TEXT NOT NULL DEFAULT ''", semester: "TEXT NOT NULL DEFAULT ''", file_size: 'INTEGER NOT NULL DEFAULT 0', subject_code: "TEXT NOT NULL DEFAULT ''", scheme: "TEXT NOT NULL DEFAULT ''", exam_year: "TEXT NOT NULL DEFAULT ''", upload_key: "TEXT NOT NULL DEFAULT ''" },
-    video_resources: { department: "TEXT NOT NULL DEFAULT ''", semester: "TEXT NOT NULL DEFAULT ''" },
-    external_resources: { department: "TEXT NOT NULL DEFAULT ''", semester: "TEXT NOT NULL DEFAULT ''" },
-    document_resources: { resource_type: "TEXT NOT NULL DEFAULT ''", subject_code: "TEXT NOT NULL DEFAULT ''", scheme: "TEXT NOT NULL DEFAULT ''", exam_year: "TEXT NOT NULL DEFAULT ''", upload_key: "TEXT NOT NULL DEFAULT ''" },
-    borrow_records: { request_date: "TEXT NOT NULL DEFAULT ''", student_name: "TEXT NOT NULL DEFAULT ''", student_usn: "TEXT NOT NULL DEFAULT ''", student_email: "TEXT NOT NULL DEFAULT ''", student_department: "TEXT NOT NULL DEFAULT ''" },
-    notifications: { type: "TEXT NOT NULL DEFAULT 'general'", related_id: 'TEXT' },
-  }
-  for (const [table, columns] of Object.entries(columnMigrations)) {
-    const existingColumns = new Set(database.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name))
-    for (const [column, definition] of Object.entries(columns)) {
-      if (!existingColumns.has(column)) database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
-    }
-  }
+  database.exec(`UPDATE borrow_records
+    SET book_title = (SELECT title FROM books WHERE books.id = borrow_records.book_id)
+    WHERE book_title = '' AND book_id IS NOT NULL`)
   const bookColumnNames = new Set(database.prepare('PRAGMA table_info(books)').all().map((column) => column.name))
   if (!bookColumnNames.has('category_id')) database.exec('ALTER TABLE books ADD COLUMN category_id TEXT REFERENCES book_categories(id) ON DELETE SET NULL')
   if (!bookColumnNames.has('subject_id')) database.exec('ALTER TABLE books ADD COLUMN subject_id TEXT REFERENCES book_categories(id) ON DELETE SET NULL')
@@ -1472,6 +1487,7 @@ function createLibraryServer({
           ...issue,
           studentId: issue.student_id,
           bookId: issue.book_id,
+          bookTitle: issue.book_title,
           issueDate: issue.issue_date,
           dueDate: issue.due_date,
           returnDate: issue.return_date,
@@ -1501,10 +1517,13 @@ function createLibraryServer({
         const values = bookFields.map((field) => field === 'department' || field === 'category'
           ? engineeringCategory
           : body[field] ?? '')
-        const title = requiredText(body.title, 'Book title')
+        const subject = requiredText(body.subject ?? body.title, 'Subject name', 100)
+        const title = requiredText(String(body.title ?? '').trim() || subject, 'Book title')
         const author = requiredText(body.author, 'Author')
         const isbn = requiredText(body.isbn, 'ISBN', 40)
-        const subject = requiredText(body.subject, 'Subject', 100)
+        const duplicateIsbn = database.prepare('SELECT id FROM books WHERE isbn = ? COLLATE NOCASE').get(isbn)
+        if (duplicateIsbn && duplicateIsbn.id !== id) throw Object.assign(new Error('A book with this ISBN already exists.'), { status: 409 })
+        values[bookFields.indexOf('title')] = title
         values[bookFields.indexOf('subject')] = subject
         const totalCopies = Number(body.totalCopies)
         if (!Number.isInteger(totalCopies) || totalCopies < 1) throw Object.assign(new Error('Total copies must be a positive whole number.'), { status: 400 })
@@ -1513,7 +1532,7 @@ function createLibraryServer({
         const columns = ['id', ...bookFields, 'totalCopies']
         const sql = `INSERT INTO books (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')}) ON CONFLICT(id) DO UPDATE SET ${columns.slice(1).map((field) => `${field} = excluded.${field}`).join(', ')}`
         database.prepare(sql).run(id, title, author, isbn, ...values.slice(3), totalCopies)
-        const categoryId = ensureCatalogValue(database, 'category', body.category)
+        const categoryId = ensureCatalogValue(database, 'category', engineeringCategory)
         const subjectId = ensureCatalogValue(database, 'subject', subject)
         database.prepare('UPDATE books SET category_id = ?, subject_id = ? WHERE id = ?').run(categoryId, subjectId, id)
         let copies = database.prepare('SELECT id, status FROM book_copies WHERE book_id = ? ORDER BY rowid').all(id)
@@ -1543,10 +1562,21 @@ function createLibraryServer({
       const bookMatch = path.match(/^\/api\/books\/([^/]+)$/)
       if (bookMatch && method === 'DELETE') {
         requireAdmin()
-        const active = database.prepare("SELECT id FROM borrow_records WHERE book_id = ? AND status IN ('issued', 'requested') LIMIT 1").get(bookMatch[1])
-        if (active) throw Object.assign(new Error('This title has an active loan or request and cannot be deleted.'), { status: 409 })
-        database.prepare('DELETE FROM books WHERE id = ?').run(bookMatch[1])
-        return json(response, 200, { ok: true })
+        database.exec('BEGIN IMMEDIATE')
+        try {
+          const book = database.prepare('SELECT id FROM books WHERE id = ?').get(bookMatch[1])
+          if (!book) throw Object.assign(new Error('Book record not found.'), { status: 404 })
+          const active = database.prepare("SELECT id FROM borrow_records WHERE book_id = ? AND status IN ('issued', 'requested') LIMIT 1").get(bookMatch[1])
+          if (active) throw Object.assign(new Error('This title has an active loan or request and cannot be deleted.'), { status: 409 })
+          database.prepare('DELETE FROM reservations WHERE book_id = ?').run(bookMatch[1])
+          database.prepare('DELETE FROM book_copies WHERE book_id = ?').run(bookMatch[1])
+          database.prepare('DELETE FROM books WHERE id = ?').run(bookMatch[1])
+          database.exec('COMMIT')
+          return json(response, 200, { ok: true })
+        } catch (error) {
+          database.exec('ROLLBACK')
+          throw error
+        }
       }
       if (path === '/api/issues' && method === 'POST') {
         const librarian = requireAdmin()
@@ -1574,9 +1604,9 @@ function createLibraryServer({
           const dueDate = today.toISOString().slice(0, 10)
           const id = randomBytes(16).toString('hex')
           db.prepare(`INSERT INTO borrow_records
-            (id, student_id, book_id, copy_id, issue_date, due_date, student_name, student_usn, student_email, student_department, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued')`).run(
-            id, student.id, book.id, copy.id, issueDate, dueDate, student.name, student.usn, student.email, student.department,
+            (id, student_id, book_id, copy_id, book_title, issue_date, due_date, student_name, student_usn, student_email, student_department, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued')`).run(
+            id, student.id, book.id, copy.id, book.title, issueDate, dueDate, student.name, student.usn, student.email, student.department,
           )
           db.prepare("UPDATE book_copies SET status = 'borrowed' WHERE id = ?").run(copy.id)
           db.prepare('INSERT INTO notifications (id, user_id, message) VALUES (?, ?, ?)').run(randomBytes(16).toString('hex'), student.id, `Borrow approved: ${book.title}. Due ${dueDate}.`)
@@ -1603,9 +1633,9 @@ function createLibraryServer({
           const id = randomBytes(16).toString('hex')
           const requestDate = new Date().toISOString().slice(0, 10)
           database.prepare(`INSERT INTO borrow_records
-            (id, student_id, book_id, issue_date, due_date, request_date, student_name, student_usn, student_email, student_department, status)
-            VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, 'requested')`).run(
-            id, student.id, book.id, requestDate, requestDate, student.name, student.usn, student.email, student.department,
+            (id, student_id, book_id, book_title, issue_date, due_date, request_date, student_name, student_usn, student_email, student_department, status)
+            VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, 'requested')`).run(
+            id, student.id, book.id, book.title, requestDate, requestDate, student.name, student.usn, student.email, student.department,
           )
           database.prepare('INSERT INTO reservations (id, student_id, book_id) VALUES (?, ?, ?)').run(id, student.id, book.id)
           const librarians = database.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1").all()

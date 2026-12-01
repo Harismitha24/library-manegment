@@ -12,7 +12,7 @@ The application currently provides:
 - Student borrow requests with librarian approval or rejection
 - Issued, due, overdue, returned, and complete borrowing history
 - Configurable borrowing period and maximum active loans
-- An Electrical Engineering book catalog with one main category, multiple subjects, and multiple books per subject
+- An Electrical and Electronics Engineering book catalog with one fixed category and multiple subject records
 - Librarian management of books, students, librarians, subjects, and settings
 - Resource sections for E-Books, Question Papers, Video Lectures, Study Notes, PPTs, Lab Manuals, and Websites
 - PDF, DOC, DOCX, PPT, PPTX, ODT, ODP, RTF, and TXT uploads up to 35 MiB
@@ -168,14 +168,14 @@ SQLite is shared by the frontend and API through the backend. Existing accounts,
 ## Librarian features
 
 - Add, search, edit, and delete physical books
-- Record each book's subject, title, author, administrator-entered ISBN, total copies, and live available copies
+- Record each book's subject, author, administrator-entered ISBN, total copies, and live available copies
 - Track copies, access status, rack/shelf location, and collection data
 - Approve or reject student borrow requests
 - Record issue and return dates
 - Identify overdue loans
 - Manage registered students and librarian accounts
 - Create recovery codes for librarian password resets
-- Manage Electrical Engineering subjects and their book records
+- Manage Electrical and Electronics Engineering subjects and their book records
 - Publish announcements
 - Configure the borrowing period and loan limit
 - Upload and edit digital resources

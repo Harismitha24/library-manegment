@@ -83,7 +83,7 @@ export function AdminDashboard() {
             const activity = issue.status === 'requested' ? 'requested' : issue.status === 'returned' ? 'returned' : 'borrowed'
             return <div key={issue.id} className="flex items-center gap-3 px-5 py-4 sm:px-6">
               <div className="avatar avatar-soft">{(student?.name ?? issue.studentName ?? '?').slice(0, 1)}</div>
-              <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{student?.name ?? issue.studentName ?? 'Unknown student'} <span className="font-normal text-muted">{activity}</span> {book?.title ?? 'Removed book'}</p><p className="mt-1 text-[10px] text-muted">{issue.status === 'returned' ? `Issued ${prettyDate(issue.issueDate)} · Returned ${prettyDate(issue.returnDate)}` : issue.status === 'requested' ? `Requested ${prettyDate(issue.requestDate || issue.issueDate)}` : `Issued ${prettyDate(issue.issueDate)} · Due ${prettyDate(issue.dueDate)}`}</p></div>
+              <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{student?.name ?? issue.studentName ?? 'Unknown student'} <span className="font-normal text-muted">{activity}</span> {book?.title ?? issue.bookTitle ?? 'Removed book'}</p><p className="mt-1 text-[10px] text-muted">{issue.status === 'returned' ? `Issued ${prettyDate(issue.issueDate)} · Returned ${prettyDate(issue.returnDate)}` : issue.status === 'requested' ? `Requested ${prettyDate(issue.requestDate || issue.issueDate)}` : `Issued ${prettyDate(issue.issueDate)} · Due ${prettyDate(issue.dueDate)}`}</p></div>
               <Badge tone={issue.status === 'requested' ? 'blue' : issue.status === 'rejected' || issue.status === 'returned' ? 'neutral' : isOverdue ? 'danger' : 'success'}>{issue.status === 'requested' ? 'Requested' : issue.status === 'rejected' ? 'Declined' : issue.status === 'returned' ? 'Returned' : isOverdue ? 'Overdue' : 'Issued'}</Badge>
             </div>
           })}
@@ -112,23 +112,23 @@ export function AdminDashboard() {
 }
 
 const blankBook = {
-  title: '', author: '', isbn: '', subject: '', department: 'Electrical Engineering', category: 'Electrical Engineering', collection: '',
+  title: '', author: '', isbn: '', subject: '', department: 'Electrical and Electronics Engineering', category: 'Electrical and Electronics Engineering', collection: '',
   publisher: '', edition: '', publicationYear: '', language: '', pages: '', description: '',
   keywords: '', coverImage: '', accessionNumber: '', rackNumber: '', shelfNumber: '',
   accessStatus: 'Open Access', status: 'Available', totalCopies: 1, availableCopies: 1,
 }
-export function ManageBooks({ embedded = false }) {
+export function ManageBooks() {
   const { database, refresh, notify } = useApp()
   const [query, setQuery] = useState('')
   const [modal, setModal] = useState(false)
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(blankBook)
   const [error, setError] = useState('')
-  const visible = database.books.filter((book) => `${book.title} ${book.author} ${book.isbn} ${book.subject} ${book.department} ${book.category} ${book.collection} ${book.keywords}`.toLowerCase().includes(query.toLowerCase().trim()))
+  const visible = database.books.filter((book) => `${book.subject} ${book.title} ${book.author} ${book.isbn}`.toLowerCase().includes(query.toLowerCase().trim()))
   function openForm(book = null) {
     setEditing(book)
     const committedCopies = book ? database.issues.filter((issue) => issue.bookId === book.id && ['issued', 'requested'].includes(issue.status)).length : 0
-    setForm(book ? { ...blankBook, ...book, availableCopies: Math.max(0, book.totalCopies - committedCopies) } : { ...blankBook })
+    setForm(book ? { ...blankBook, ...book, title: book.subject, availableCopies: Math.max(0, book.totalCopies - committedCopies) } : { ...blankBook })
     setError('')
     setModal(true)
   }
@@ -136,13 +136,13 @@ export function ManageBooks({ embedded = false }) {
     event.preventDefault()
     const total = Number(form.totalCopies)
     const committedCopies = editing ? database.issues.filter((issue) => issue.bookId === editing.id && ['issued', 'requested'].includes(issue.status)).length : 0
-    if (!form.title.trim() || !form.author.trim() || !form.isbn.trim() || !form.subject.trim()) return setError('Enter the subject, book title, author and ISBN before saving.')
-    if (!Number.isInteger(total) || total < 1 || total < committedCopies) return setError(`Total copies must be a whole number and cannot be less than the ${committedCopies} active loans and pending requests.`)
+    if (!form.subject.trim() || !form.author.trim() || !form.isbn.trim()) return setError('Enter the subject name, author name, and ISBN number before saving.')
+    if (!Number.isInteger(total) || total < 1 || total < committedCopies) return setError(`Total copies cannot be less than ${committedCopies} copies committed to active loans and pending requests.`)
     if (form.publicationYear && !/^\d{4}$/.test(String(form.publicationYear))) return setError('Publication year must contain four digits.')
     if (form.pages && (!Number.isInteger(Number(form.pages)) || Number(form.pages) < 1)) return setError('Number of pages must be a positive whole number.')
     if (database.books.some((book) => book.isbn.toLowerCase() === form.isbn.trim().toLowerCase() && book.id !== editing?.id)) return setError('A book with this ISBN already exists.')
     try {
-      await api.saveBook({ ...form, id: editing?.id ?? crypto.randomUUID(), totalCopies: total, availableCopies: total - activeCopies })
+      await api.saveBook({ ...form, title: form.subject.trim(), category: 'Electrical and Electronics Engineering', department: 'Electrical and Electronics Engineering', id: editing?.id ?? crypto.randomUUID(), totalCopies: total, availableCopies: total - committedCopies })
       await refresh()
       setModal(false)
       notify(editing ? 'Book details updated.' : 'Book added to the collection.')
@@ -152,25 +152,25 @@ export function ManageBooks({ embedded = false }) {
   }
   async function remove(book) {
     if (database.issues.some((issue) => issue.bookId === book.id && ['issued', 'requested'].includes(issue.status))) return notify('This title has an active issue or pending request and cannot be deleted yet.', 'error')
-    if (!window.confirm(`Delete “${book.title}” from the collection?`)) return
+    if (!window.confirm(`Permanently delete the record for “${book.subject}” by ${book.author}?`)) return
     try {
       await api.deleteBook(book.id)
       await refresh()
-      notify('Book deleted.')
+      notify('Book record permanently deleted.')
     } catch (issue) {
       notify(issue.message, 'error')
     }
   }
   return <>
-    <PageHeader eyebrow={embedded ? 'Electrical Engineering' : 'Collection care'} title={embedded ? 'Subject book records.' : 'Manage books.'} description={embedded ? 'Add and maintain titles under each subject.' : 'Add titles, keep copies up to date and care for your shelves.'} action={<Button onClick={() => openForm()}><Plus size={16} /> Add a book</Button>} />
+    <PageHeader eyebrow="Electrical and Electronics Engineering" title="Manage books." description="Add, search, edit, and permanently delete subject book records." action={<Button onClick={() => openForm()}><Plus size={16} /> Add Book</Button>} />
     <div className="card overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-[#edf0ec] px-4 py-4 sm:flex-row sm:items-center sm:px-6"><SearchBox value={query} onChange={setQuery} placeholder="Search title, author or ISBN..." /><span className="text-xs text-muted sm:ml-auto">{visible.length} titles</span></div>
-      {visible.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Subject</th><th>Book title & author</th><th>ISBN</th><th>Copies</th><th>Availability</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((book) => <tr key={book.id}><td><Badge>{book.subject || 'Electrical Engineering (General)'}</Badge></td><td><div className="font-semibold text-ink">{book.title}</div><div className="mt-1 text-[10px] text-muted">{book.author}</div></td><td className="text-xs text-muted">{book.isbn}</td><td className="text-xs font-medium">{book.totalCopies}</td><td><span className={`text-xs font-semibold ${book.availableCopies ? 'text-forest' : 'text-red-600'}`}>{book.availableCopies} of {book.totalCopies} available</span></td><td><div className="flex justify-end gap-1"><ActionIcon title="Edit book" onClick={() => openForm(book)}><Pencil size={15} /></ActionIcon><ActionIcon title="Delete book" danger onClick={() => remove(book)}><Trash2 size={15} /></ActionIcon></div></td></tr>)}</tbody></table></div> : <div className="p-5"><EmptyState title={query ? 'No matching books' : 'Your shelves are waiting'} description={query ? 'Try another title, author or ISBN.' : 'Add your first title to get the collection started.'} icon={BookOpen} action={!query && <Button onClick={() => openForm()}><Plus size={15} /> Add a book</Button>} /></div>}
+      <div className="flex flex-col gap-3 border-b border-[#edf0ec] px-4 py-4 sm:flex-row sm:items-center sm:px-6"><SearchBox value={query} onChange={setQuery} placeholder="Search subject, author or ISBN..." /><span className="text-xs text-muted sm:ml-auto">{visible.length} records</span></div>
+      {visible.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Subject Name</th><th>Author Name</th><th>ISBN Number</th><th>Total Copies</th><th>Available Copies</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((book) => <tr key={book.id}><td className="font-semibold text-ink">{book.subject}</td><td className="text-xs">{book.author}</td><td className="text-xs text-muted">{book.isbn}</td><td className="text-xs font-medium">{book.totalCopies}</td><td><span className={`text-xs font-semibold ${book.availableCopies ? 'text-forest' : 'text-red-600'}`}>{book.availableCopies}</span></td><td><div className="flex justify-end gap-1"><ActionIcon title={`Edit ${book.subject}`} onClick={() => openForm(book)}><Pencil size={15} /></ActionIcon><ActionIcon title={`Delete ${book.subject}`} danger onClick={() => remove(book)}><Trash2 size={15} /></ActionIcon></div></td></tr>)}</tbody></table></div> : <div className="p-5"><EmptyState title={query ? 'No matching records' : 'Your shelves are waiting'} description={query ? 'Try another subject, author or ISBN.' : 'Add your first subject book record to get the collection started.'} icon={BookOpen} action={!query && <Button onClick={() => openForm()}><Plus size={15} /> Add Book</Button>} /></div>}
     </div>
     {modal && <Modal title={editing ? 'Edit book details' : 'Add to the collection'} description="Keep the catalog accurate for every reader." onClose={() => setModal(false)}><form className="space-y-4 p-5 sm:p-7" onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="field-label">Subject<input className="input" list="engineering-subjects" required value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value })} /><datalist id="engineering-subjects">{database.subjects.map((subject) => <option key={subject.id} value={subject.name} />)}</datalist></label><label className="field-label">Main category<input className="input" value="Electrical Engineering" readOnly /></label>
-        <label className="field-label">Book title<input className="input" required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label><label className="field-label">Author name<input className="input" required value={form.author} onChange={(event) => setForm({ ...form, author: event.target.value })} /></label>
+        <label className="field-label">Subject name<input className="input" list="engineering-subjects" required maxLength={100} value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value, title: event.target.value })} /><datalist id="engineering-subjects">{database.subjects.map((subject) => <option key={subject.id} value={subject.name} />)}</datalist></label><label className="field-label">Category<input className="input" value="Electrical and Electronics Engineering" readOnly /></label>
+        <label className="field-label">Author name<input className="input" required value={form.author} onChange={(event) => setForm({ ...form, author: event.target.value })} /></label>
         <label className="field-label">ISBN number<input className="input" required value={form.isbn} onChange={(event) => setForm({ ...form, isbn: event.target.value })} /></label>
         <label className="field-label">Collection<input className="input" value={form.collection} onChange={(event) => setForm({ ...form, collection: event.target.value })} /></label><label className="field-label">Publisher name<input className="input" value={form.publisher} onChange={(event) => setForm({ ...form, publisher: event.target.value })} /></label>
         <label className="field-label">Edition<input className="input" value={form.edition} onChange={(event) => setForm({ ...form, edition: event.target.value })} /></label>
@@ -462,7 +462,7 @@ export function IssueReturnPage() {
   const visibleIssues = [...database.issues].sort((a, b) => activityDate(b).localeCompare(activityDate(a))).filter((issue) => {
     const student = database.users.find((item) => item.id === issue.studentId)
     const book = database.books.find((item) => item.id === issue.bookId)
-    return `${student?.name ?? issue.studentName ?? ''} ${student?.usn ?? issue.studentUsn ?? ''} ${book?.title ?? ''}`.toLowerCase().includes(query.toLowerCase().trim())
+    return `${student?.name ?? issue.studentName ?? ''} ${student?.usn ?? issue.studentUsn ?? ''} ${book?.title ?? issue.bookTitle ?? ''}`.toLowerCase().includes(query.toLowerCase().trim())
   })
 
   async function submit(event) {
@@ -512,7 +512,7 @@ export function IssueReturnPage() {
         const book = database.books.find((item) => item.id === issue.bookId)
         const overdue = issue.status === 'issued' && dayDifference(issue.dueDate) < 0
         const accruedFine = overdue ? Math.abs(dayDifference(issue.dueDate)) * 2 : issue.fine
-        return <tr key={issue.id}><td><div className="font-semibold text-ink">{student?.name ?? issue.studentName ?? 'Unknown student'}</div><div className="mt-1 text-[10px] text-muted">{student?.usn ?? issue.studentUsn ?? '—'}</div></td><td><div className="text-xs font-medium">{book?.title ?? 'Removed book'}</div>{book?.subject && <div className="mt-1 text-[10px] text-muted">{book.subject}</div>}</td><td className="text-xs text-muted">{prettyDate(issue.status === 'requested' ? issue.requestDate || issue.issueDate : issue.issueDate)}</td><td className={`text-xs ${overdue ? 'font-semibold text-red-600' : 'text-muted'}`}>{prettyDate(issue.dueDate)}</td><td>{issue.status === 'requested' ? <Badge tone="blue">Requested</Badge> : issue.status === 'rejected' ? <Badge>Declined</Badge> : issue.status === 'returned' ? <div><Badge>Returned</Badge>{issue.fine > 0 && <p className="mt-1 text-[10px] text-red-600">Rs. {issue.fine} fine</p>}</div> : overdue ? <div><Badge tone="danger">Overdue</Badge><p className="mt-1 text-[10px] text-red-600">Rs. {accruedFine} accrued</p></div> : <Badge tone="success">Issued</Badge>}</td><td className="text-right">{issue.status === 'requested' ? <div className="flex justify-end gap-1"><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" onClick={() => reviewRequest(issue, 'approve')}><Check size={13} /> Approve</Button><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" variant="secondary" onClick={() => reviewRequest(issue, 'reject')}><X size={13} /> Reject</Button></div> : issue.status === 'issued' && <Button className="!min-h-8 !px-3 !py-1.5 !text-[10px]" variant="secondary" onClick={() => returnLoan(issue)}><ArrowDownLeft size={13} /> Return</Button>}</td></tr>
+        return <tr key={issue.id}><td><div className="font-semibold text-ink">{student?.name ?? issue.studentName ?? 'Unknown student'}</div><div className="mt-1 text-[10px] text-muted">{student?.usn ?? issue.studentUsn ?? '—'}</div></td><td><div className="text-xs font-medium">{book?.title ?? issue.bookTitle ?? 'Removed book'}</div>{book?.subject && <div className="mt-1 text-[10px] text-muted">{book.subject}</div>}</td><td className="text-xs text-muted">{prettyDate(issue.status === 'requested' ? issue.requestDate || issue.issueDate : issue.issueDate)}</td><td className={`text-xs ${overdue ? 'font-semibold text-red-600' : 'text-muted'}`}>{prettyDate(issue.dueDate)}</td><td>{issue.status === 'requested' ? <Badge tone="blue">Requested</Badge> : issue.status === 'rejected' ? <Badge>Declined</Badge> : issue.status === 'returned' ? <div><Badge>Returned</Badge>{issue.fine > 0 && <p className="mt-1 text-[10px] text-red-600">Rs. {issue.fine} fine</p>}</div> : overdue ? <div><Badge tone="danger">Overdue</Badge><p className="mt-1 text-[10px] text-red-600">Rs. {accruedFine} accrued</p></div> : <Badge tone="success">Issued</Badge>}</td><td className="text-right">{issue.status === 'requested' ? <div className="flex justify-end gap-1"><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" onClick={() => reviewRequest(issue, 'approve')}><Check size={13} /> Approve</Button><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" variant="secondary" onClick={() => reviewRequest(issue, 'reject')}><X size={13} /> Reject</Button></div> : issue.status === 'issued' && <Button className="!min-h-8 !px-3 !py-1.5 !text-[10px]" variant="secondary" onClick={() => returnLoan(issue)}><ArrowDownLeft size={13} /> Return</Button>}</td></tr>
       })}</tbody></table></div> : <div className="p-5"><EmptyState title={query ? 'No matching records' : 'No issue records yet'} description={query ? 'Try a different USN, student or title.' : 'Books you issue to students will appear here.'} icon={BookOpen} /></div>}
     </section>
   </>
@@ -673,7 +673,7 @@ export function ReportsPage() {
     const rows = database.issues.map((issue) => {
       const student = database.users.find((item) => item.id === issue.studentId)
       const book = database.books.find((item) => item.id === issue.bookId)
-      return [student?.name ?? issue.studentName, student?.usn ?? issue.studentUsn, book?.title, issue.issueDate, issue.dueDate, issue.returnDate, issue.status, issue.fine]
+      return [student?.name ?? issue.studentName, student?.usn ?? issue.studentUsn, book?.title ?? issue.bookTitle, issue.issueDate, issue.dueDate, issue.returnDate, issue.status, issue.fine]
     })
     const csv = [header, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -693,7 +693,7 @@ export function ReportsPage() {
       <StatCard label="Available copies" value={availableCopies} icon={LibraryBig} tint="blue" />
     </div>
     <section className="card overflow-hidden"><div className="border-b border-[#edf0ec] px-5 py-5"><h2 className="font-display text-base font-semibold">Overdue loans</h2><p className="mt-1 text-[11px] text-muted">Records that need a return reminder</p></div>
-      {overdue.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Student</th><th>Book</th><th>Due date</th><th>Days overdue</th></tr></thead><tbody>{overdue.map((issue) => <tr key={issue.id}><td>{database.users.find((item) => item.id === issue.studentId)?.name ?? issue.studentName ?? 'Unknown student'}</td><td>{database.books.find((item) => item.id === issue.bookId)?.title ?? 'Removed book'}</td><td>{prettyDate(issue.dueDate)}</td><td className="font-semibold text-red-600">{Math.abs(dayDifference(issue.dueDate))}</td></tr>)}</tbody></table></div> : <div className="p-5"><EmptyState title="No overdue loans" description="All current loans are within their due dates." icon={BookOpen} /></div>}
+      {overdue.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Student</th><th>Book</th><th>Due date</th><th>Days overdue</th></tr></thead><tbody>{overdue.map((issue) => <tr key={issue.id}><td>{database.users.find((item) => item.id === issue.studentId)?.name ?? issue.studentName ?? 'Unknown student'}</td><td>{database.books.find((item) => item.id === issue.bookId)?.title ?? issue.bookTitle ?? 'Removed book'}</td><td>{prettyDate(issue.dueDate)}</td><td className="font-semibold text-red-600">{Math.abs(dayDifference(issue.dueDate))}</td></tr>)}</tbody></table></div> : <div className="p-5"><EmptyState title="No overdue loans" description="All current loans are within their due dates." icon={BookOpen} /></div>}
     </section>
   </>
 }
@@ -754,7 +754,7 @@ export function NotificationsPage() {
             <dl className="mt-3 grid gap-2 text-[11px] sm:grid-cols-2">
               <div><dt className="text-muted">Student</dt><dd className="mt-0.5 font-medium">{student?.name ?? request.studentName ?? 'Deleted student'}</dd></div>
               <div><dt className="text-muted">USN</dt><dd className="mt-0.5 font-medium">{student?.usn ?? request.studentUsn ?? '—'}</dd></div>
-              <div><dt className="text-muted">Book</dt><dd className="mt-0.5 font-medium">{book?.title ?? 'Removed book'}</dd></div>
+              <div><dt className="text-muted">Book</dt><dd className="mt-0.5 font-medium">{book?.title ?? request.bookTitle ?? 'Removed book'}</dd></div>
               <div><dt className="text-muted">Request date / status</dt><dd className="mt-0.5 flex items-center gap-2 font-medium">{prettyDate(request.requestDate || request.issueDate)}<Badge tone={request.status === 'requested' ? 'blue' : request.status === 'issued' ? 'success' : 'neutral'}>{requestStatus}</Badge></dd></div>
             </dl>
             {request.status === 'requested' && <div className="mt-4 flex gap-2"><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" onClick={() => reviewBookRequest(request, 'approve')}><Check size={13} /> Approve</Button><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" variant="secondary" onClick={() => reviewBookRequest(request, 'reject')}><X size={13} /> Reject</Button></div>}
@@ -798,12 +798,12 @@ export function CategoriesSubjectsPage() {
   }
 
   return <>
-    <PageHeader eyebrow="Department library" title="Electrical Engineering." description="One main category, with subjects and their book records." />
+    <PageHeader eyebrow="Department library" title="Electrical and Electronics Engineering." description="One fixed category with subjects and their book records." />
     {error && <p className="form-error mb-4" role="alert">{error}</p>}
     <section className="card mb-5 overflow-hidden">
       <div className="flex items-center gap-3 border-b border-[#edf0ec] px-5 py-4">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#edf5ef] text-forest"><BookOpen size={17} /></div>
-        <div><p className="text-sm font-semibold">Electrical Engineering</p><p className="mt-1 text-[10px] text-muted">The only main category for this library</p></div>
+        <div><p className="text-sm font-semibold">Electrical and Electronics Engineering</p><p className="mt-1 text-[10px] text-muted">The only main category for this library</p></div>
       </div>
       <form className="flex flex-col gap-3 border-b border-[#edf0ec] p-5 sm:flex-row sm:items-end" onSubmit={add}>
         <label className="field-label flex-1">Add a subject<input className="input" required maxLength={100} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="e.g. Power Systems" /></label>
@@ -818,7 +818,7 @@ export function CategoriesSubjectsPage() {
       })}</div>
       {!database.subjects.length && <p className="p-5 text-xs text-muted">No subjects yet. Add one to start organizing book titles.</p>}
     </section>
-    <ManageBooks embedded />
+    <ManageBooks />
   </>
 }
 
