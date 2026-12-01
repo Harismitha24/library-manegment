@@ -203,8 +203,8 @@ test('secures roles and keeps circulation counts in sync', async () => {
   const studentDatabase = await request('/api/database', { cookie: registration.cookie })
   assert.match(studentDatabase.body.notifications[0].message, /Library hours begin at 8 AM/)
   const engineeringCatalog = await request('/api/database', { cookie: adminCookie })
-  assert.deepEqual(engineeringCatalog.body.categories.map((item) => item.name), ['Electrical and Electronics Engineering'])
-  for (const subject of ['Electrical Machines', 'Power Systems', 'Power Electronics', 'Control Systems', 'Electrical Measurements', 'Network Theory']) {
+  assert.deepEqual(engineeringCatalog.body.categories.map((item) => item.name), ['Electrical Engineering'])
+  for (const subject of ['Electrical Machines', 'Power Systems', 'Power Electronics', 'Control Systems', 'Electrical Measurements', 'Network Theory', 'Digital Electronics']) {
     assert.ok(engineeringCatalog.body.subjects.some((item) => item.name === subject))
   }
   const secondCategory = await request('/api/categories', {
@@ -228,16 +228,16 @@ test('secures roles and keeps circulation counts in sync', async () => {
   const firstCatalogRecord = await request('/api/books', {
     method: 'POST',
     cookie: adminCookie,
-    body: JSON.stringify({ subject: 'Electrical Machines', author: 'Administrator Entered Author', isbn: 'MANUAL-EE-ISBN-001', totalCopies: 2 }),
+    body: JSON.stringify({ subject: 'Electrical Machines', title: 'Fundamentals of Electrical Machines', author: 'Administrator Entered Author', isbn: 'MANUAL-EE-ISBN-001', totalCopies: 2 }),
   })
   assert.equal(firstCatalogRecord.response.status, 200)
   let savedCatalog = (await request('/api/database', { cookie: adminCookie })).body
   let firstSavedRecord = savedCatalog.books.find((item) => item.id === firstCatalogRecord.body.id)
-  assert.equal(firstSavedRecord.title, 'Electrical Machines')
+  assert.equal(firstSavedRecord.title, 'Fundamentals of Electrical Machines')
   assert.equal(firstSavedRecord.isbn, 'MANUAL-EE-ISBN-001')
   assert.equal(firstSavedRecord.totalCopies, 2)
   assert.equal(firstSavedRecord.availableCopies, 2)
-  assert.equal(firstSavedRecord.category, 'Electrical and Electronics Engineering')
+  assert.equal(firstSavedRecord.category, 'Electrical Engineering')
 
   const secondCatalogRecord = await request('/api/books', {
     method: 'POST',
@@ -262,6 +262,7 @@ test('secures roles and keeps circulation counts in sync', async () => {
     body: JSON.stringify({
       id: firstCatalogRecord.body.id,
       subject: 'Power Electronics',
+      title: 'Power Electronics: Converters and Applications',
       author: 'Edited Author',
       isbn: 'MANUAL-EE-ISBN-003',
       totalCopies: 3,
@@ -270,6 +271,7 @@ test('secures roles and keeps circulation counts in sync', async () => {
   assert.equal(editedCatalogRecord.response.status, 200)
   firstSavedRecord = (await request('/api/database', { cookie: adminCookie })).body.books.find((item) => item.id === firstCatalogRecord.body.id)
   assert.equal(firstSavedRecord.subject, 'Power Electronics')
+  assert.equal(firstSavedRecord.title, 'Power Electronics: Converters and Applications')
   assert.equal(firstSavedRecord.author, 'Edited Author')
   assert.equal(firstSavedRecord.isbn, 'MANUAL-EE-ISBN-003')
   assert.equal(firstSavedRecord.totalCopies, 3)
@@ -289,8 +291,8 @@ test('secures roles and keeps circulation counts in sync', async () => {
   })
   assert.equal(book.response.status, 200)
   const savedBook = (await request('/api/database', { cookie: adminCookie })).body.books.find((item) => item.id === book.body.id)
-  assert.equal(savedBook.category, 'Electrical and Electronics Engineering')
-  assert.equal(savedBook.department, 'Electrical and Electronics Engineering')
+  assert.equal(savedBook.category, 'Electrical Engineering')
+  assert.equal(savedBook.department, 'Electrical Engineering')
   assert.equal(savedBook.subject, 'Electrical Machines')
 
   const denied = await request('/api/books', {
@@ -1100,11 +1102,11 @@ test('migrates earlier SQLite catalog and resource schemas', () => {
   assert.deepEqual({ ...preservedRecord }, { student_name: 'Legacy Student', student_usn: 'OLD001', status: 'returned' })
   const migratedBook = migrated.prepare('SELECT category, department, subject FROM books WHERE id = ?').get('legacy-book')
   assert.deepEqual({ ...migratedBook }, {
-    category: 'Electrical and Electronics Engineering',
-    department: 'Electrical and Electronics Engineering',
+    category: 'Electrical Engineering',
+    department: 'Electrical Engineering',
     subject: 'Electrical Engineering (General)',
   })
-  assert.deepEqual(migrated.prepare("SELECT name FROM book_categories WHERE kind = 'category'").all().map((item) => item.name), ['Electrical and Electronics Engineering'])
+  assert.deepEqual(migrated.prepare("SELECT name FROM book_categories WHERE kind = 'category'").all().map((item) => item.name), ['Electrical Engineering'])
   assert.equal(migrated.prepare('PRAGMA foreign_key_list(borrow_records)').all().some((key) => key.table === 'users'), false)
   const preservedBookHistory = migrated.prepare('SELECT book_title, book_id FROM borrow_records WHERE id = ?').get('legacy-record')
   assert.equal(preservedBookHistory.book_title, 'Legacy Book')

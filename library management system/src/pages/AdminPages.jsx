@@ -112,7 +112,7 @@ export function AdminDashboard() {
 }
 
 const blankBook = {
-  title: '', author: '', isbn: '', subject: '', department: 'Electrical and Electronics Engineering', category: 'Electrical and Electronics Engineering', collection: '',
+  title: '', author: '', isbn: '', subject: '', department: 'Electrical Engineering', category: 'Electrical Engineering', collection: '',
   publisher: '', edition: '', publicationYear: '', language: '', pages: '', description: '',
   keywords: '', coverImage: '', accessionNumber: '', rackNumber: '', shelfNumber: '',
   accessStatus: 'Open Access', status: 'Available', totalCopies: 1, availableCopies: 1,
@@ -128,7 +128,7 @@ export function ManageBooks() {
   function openForm(book = null) {
     setEditing(book)
     const committedCopies = book ? database.issues.filter((issue) => issue.bookId === book.id && ['issued', 'requested'].includes(issue.status)).length : 0
-    setForm(book ? { ...blankBook, ...book, title: book.subject, availableCopies: Math.max(0, book.totalCopies - committedCopies) } : { ...blankBook })
+    setForm(book ? { ...blankBook, ...book, availableCopies: Math.max(0, book.totalCopies - committedCopies) } : { ...blankBook })
     setError('')
     setModal(true)
   }
@@ -136,13 +136,13 @@ export function ManageBooks() {
     event.preventDefault()
     const total = Number(form.totalCopies)
     const committedCopies = editing ? database.issues.filter((issue) => issue.bookId === editing.id && ['issued', 'requested'].includes(issue.status)).length : 0
-    if (!form.subject.trim() || !form.author.trim() || !form.isbn.trim()) return setError('Enter the subject name, author name, and ISBN number before saving.')
+    if (!form.subject.trim() || !form.title.trim() || !form.author.trim() || !form.isbn.trim()) return setError('Enter the subject name, book title, author name, and ISBN number before saving.')
     if (!Number.isInteger(total) || total < 1 || total < committedCopies) return setError(`Total copies cannot be less than ${committedCopies} copies committed to active loans and pending requests.`)
     if (form.publicationYear && !/^\d{4}$/.test(String(form.publicationYear))) return setError('Publication year must contain four digits.')
     if (form.pages && (!Number.isInteger(Number(form.pages)) || Number(form.pages) < 1)) return setError('Number of pages must be a positive whole number.')
     if (database.books.some((book) => book.isbn.toLowerCase() === form.isbn.trim().toLowerCase() && book.id !== editing?.id)) return setError('A book with this ISBN already exists.')
     try {
-      await api.saveBook({ ...form, title: form.subject.trim(), category: 'Electrical and Electronics Engineering', department: 'Electrical and Electronics Engineering', id: editing?.id ?? crypto.randomUUID(), totalCopies: total, availableCopies: total - committedCopies })
+      await api.saveBook({ ...form, title: form.title.trim(), category: 'Electrical Engineering', department: 'Electrical Engineering', id: editing?.id ?? crypto.randomUUID(), totalCopies: total, availableCopies: total - committedCopies })
       await refresh()
       setModal(false)
       notify(editing ? 'Book details updated.' : 'Book added to the collection.')
@@ -152,7 +152,7 @@ export function ManageBooks() {
   }
   async function remove(book) {
     if (database.issues.some((issue) => issue.bookId === book.id && ['issued', 'requested'].includes(issue.status))) return notify('This title has an active issue or pending request and cannot be deleted yet.', 'error')
-    if (!window.confirm(`Permanently delete the record for “${book.subject}” by ${book.author}?`)) return
+    if (!window.confirm(`Permanently delete “${book.title}” (${book.subject}) by ${book.author}?`)) return
     try {
       await api.deleteBook(book.id)
       await refresh()
@@ -162,14 +162,16 @@ export function ManageBooks() {
     }
   }
   return <>
-    <PageHeader eyebrow="Electrical and Electronics Engineering" title="Manage books." description="Add, search, edit, and permanently delete subject book records." action={<Button onClick={() => openForm()}><Plus size={16} /> Add Book</Button>} />
+    <PageHeader eyebrow="Electrical Engineering" title="Manage books." description="Add, search, edit, and permanently delete subject book records." action={<Button onClick={() => openForm()}><Plus size={16} /> Add a book</Button>} />
     <div className="card overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-[#edf0ec] px-4 py-4 sm:flex-row sm:items-center sm:px-6"><SearchBox value={query} onChange={setQuery} placeholder="Search subject, author or ISBN..." /><span className="text-xs text-muted sm:ml-auto">{visible.length} records</span></div>
-      {visible.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Subject Name</th><th>Author Name</th><th>ISBN Number</th><th>Total Copies</th><th>Available Copies</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((book) => <tr key={book.id}><td className="font-semibold text-ink">{book.subject}</td><td className="text-xs">{book.author}</td><td className="text-xs text-muted">{book.isbn}</td><td className="text-xs font-medium">{book.totalCopies}</td><td><span className={`text-xs font-semibold ${book.availableCopies ? 'text-forest' : 'text-red-600'}`}>{book.availableCopies}</span></td><td><div className="flex justify-end gap-1"><ActionIcon title={`Edit ${book.subject}`} onClick={() => openForm(book)}><Pencil size={15} /></ActionIcon><ActionIcon title={`Delete ${book.subject}`} danger onClick={() => remove(book)}><Trash2 size={15} /></ActionIcon></div></td></tr>)}</tbody></table></div> : <div className="p-5"><EmptyState title={query ? 'No matching records' : 'Your shelves are waiting'} description={query ? 'Try another subject, author or ISBN.' : 'Add your first subject book record to get the collection started.'} icon={BookOpen} action={!query && <Button onClick={() => openForm()}><Plus size={15} /> Add Book</Button>} /></div>}
+      <div className="flex flex-col gap-3 border-b border-[#edf0ec] px-4 py-4 sm:flex-row sm:items-center sm:px-6"><SearchBox value={query} onChange={setQuery} placeholder="Search book title, author or ISBN..." /><span className="text-xs text-muted sm:ml-auto">{visible.length === database.books.length ? `${visible.length} book ${visible.length === 1 ? 'title' : 'titles'}` : `${visible.length} of ${database.books.length} book titles`}</span></div>
+      {visible.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Subject</th><th>Book Title &amp; Author</th><th>ISBN Number</th><th>Total Copies</th><th>Available Copies</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((book) => <tr key={book.id}><td className="font-semibold text-ink">{book.subject}</td><td><div className="font-semibold text-ink">{book.title}</div><div className="mt-1 text-xs text-muted">{book.author}</div></td><td className="text-xs text-muted">{book.isbn}</td><td className="text-xs font-medium">{book.totalCopies}</td><td><span className={`text-xs font-semibold ${book.availableCopies ? 'text-forest' : 'text-red-600'}`}>{book.availableCopies}</span></td><td><div className="flex justify-end gap-1"><ActionIcon title={`Edit ${book.title}`} onClick={() => openForm(book)}><Pencil size={15} /></ActionIcon><ActionIcon title={`Delete ${book.title}`} danger onClick={() => remove(book)}><Trash2 size={15} /></ActionIcon></div></td></tr>)}</tbody></table></div> : <div className="p-5"><EmptyState title={query ? 'No matching records' : 'Your shelves are waiting'} description={query ? 'Try another book title, author or ISBN.' : 'Add your first subject book record to get the collection started.'} icon={BookOpen} action={!query && <Button onClick={() => openForm()}><Plus size={15} /> Add a book</Button>} /></div>}
     </div>
     {modal && <Modal title={editing ? 'Edit book details' : 'Add to the collection'} description="Keep the catalog accurate for every reader." onClose={() => setModal(false)}><form className="space-y-4 p-5 sm:p-7" onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="field-label">Subject name<input className="input" list="engineering-subjects" required maxLength={100} value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value, title: event.target.value })} /><datalist id="engineering-subjects">{database.subjects.map((subject) => <option key={subject.id} value={subject.name} />)}</datalist></label><label className="field-label">Category<input className="input" value="Electrical and Electronics Engineering" readOnly /></label>
+        <label className="field-label">Subject name<input className="input" list="engineering-subjects" required maxLength={100} value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value })} /><datalist id="engineering-subjects">{database.subjects.map((subject) => <option key={subject.id} value={subject.name} />)}</datalist></label>
+        <label className="field-label">Book title<input className="input" required maxLength={180} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
+        <label className="field-label">Category<input className="input" value="Electrical Engineering" readOnly /></label>
         <label className="field-label">Author name<input className="input" required value={form.author} onChange={(event) => setForm({ ...form, author: event.target.value })} /></label>
         <label className="field-label">ISBN number<input className="input" required value={form.isbn} onChange={(event) => setForm({ ...form, isbn: event.target.value })} /></label>
         <label className="field-label">Collection<input className="input" value={form.collection} onChange={(event) => setForm({ ...form, collection: event.target.value })} /></label><label className="field-label">Publisher name<input className="input" value={form.publisher} onChange={(event) => setForm({ ...form, publisher: event.target.value })} /></label>

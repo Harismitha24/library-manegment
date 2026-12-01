@@ -45,7 +45,7 @@ const bookFields = [
   'edition', 'publicationYear', 'language', 'pages', 'description', 'keywords', 'coverImage',
   'accessionNumber', 'rackNumber', 'shelfNumber', 'accessStatus', 'status',
 ]
-const engineeringCategory = 'Electrical and Electronics Engineering'
+const engineeringCategory = 'Electrical Engineering'
 const engineeringSubjects = [
   'Electrical Machines',
   'Power Systems',
@@ -53,6 +53,7 @@ const engineeringSubjects = [
   'Control Systems',
   'Electrical Measurements',
   'Network Theory',
+  'Digital Electronics',
 ]
 function receiveResource(request, directory = uploadDirectory, allowedExtensions = Object.keys(resourceFileTypes)) {
   mkdirSync(directory, { recursive: true })
@@ -2031,7 +2032,7 @@ function createLibraryServer({
         const catalogValue = database.prepare('SELECT kind FROM book_categories WHERE id = ?').get(catalogValueMatch[1])
         if (!catalogValue) throw Object.assign(new Error('Catalog record not found.'), { status: 404 })
         throw Object.assign(new Error(catalogValue.kind === 'category'
-          ? 'The Electrical and Electronics Engineering category cannot be deleted.'
+          ? 'The Electrical Engineering category cannot be deleted.'
           : 'Subjects are managed through book records.'), { status: 400 })
       }
       const studentMatch = path.match(/^\/api\/admin\/students\/([^/]+)$/)
