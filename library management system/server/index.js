@@ -11,6 +11,7 @@ import Busboy from 'busboy'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createEmailService } from './email.js'
 import { startOverdueReminderScheduler } from './overdue-reminders.js'
+import { calculateOverdueFine } from './loan-fines.js'
 
 const currentFile = fileURLToPath(import.meta.url)
 const applicationDirectory = dirname(currentFile)
@@ -797,6 +798,12 @@ function createLibraryServer({
       })
     }
   }
+  function notifyWelcomeOnce(user) {
+    if (!user.email) return
+    const key = `email_welcome:${user.id}`
+    const claimed = database.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, 'sent').changes === 1
+    if (claimed) notifyEmail({ to: user.email, name: user.name, event: 'welcome' })
+  }
   function notifyActiveStudentsAboutPdf(filename, accessType, department) {
     const students = accessType === 'restricted'
       ? database.prepare("SELECT name, email FROM users WHERE role = 'student' AND active = 1 AND department = ?").all(department)
@@ -998,6 +1005,7 @@ function createLibraryServer({
         const user = { id: randomBytes(16).toString('hex'), name, usn, email, department: 'Library', role: 'admin', password_hash: hashPassword(body.password), active: 1 }
         database.prepare('INSERT INTO users (id, name, usn, email, department, role, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)').run(user.id, user.name, user.usn, user.email, user.department, user.role, user.password_hash)
         database.prepare('INSERT INTO librarians (user_id, librarian_id) VALUES (?, ?)').run(user.id, user.usn)
+        notifyWelcomeOnce(user)
         return createSession(database, response, user)
       }
       if (path === '/api/auth/register' && method === 'POST') {
@@ -1011,7 +1019,7 @@ function createLibraryServer({
         const user = { id: randomBytes(16).toString('hex'), name, usn, email, department, semester: String(body.semester ?? '').trim(), mobile: String(body.mobile ?? '').trim(), role: 'student', password_hash: hashPassword(body.password), active: 1 }
         database.prepare('INSERT INTO users (id, name, usn, email, department, semester, mobile, role, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(user.id, user.name, user.usn, user.email, user.department, user.semester, user.mobile, user.role, user.password_hash)
         database.prepare('INSERT INTO students (user_id, semester, mobile) VALUES (?, ?, ?)').run(user.id, user.semester, user.mobile)
-        notifyEmail({ to: user.email, name: user.name, event: 'welcome' })
+        notifyWelcomeOnce(user)
         return createSession(database, response, user)
       }
       if (path === '/api/auth/login' && method === 'POST') {
@@ -1028,6 +1036,7 @@ function createLibraryServer({
           database.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), user.id)
           user.password_hash = hashPassword(password)
         }
+        notifyWelcomeOnce(user)
         return createSession(database, response, user)
       }
       if (path === '/api/auth/logout' && method === 'POST') {
@@ -1484,8 +1493,10 @@ function createLibraryServer({
             page_number AS pageNumber, total_pages AS totalPages, last_accessed_at AS lastAccessedAt
             FROM resource_activity WHERE student_id = ? ORDER BY last_accessed_at DESC LIMIT 12`).all(currentUser.id)
           : []
+        const today = new Date().toISOString().slice(0, 10)
         const normalizedIssues = issues.map((issue) => ({
           ...issue,
+          fine: issue.status === 'issued' ? calculateOverdueFine(issue.due_date, today) : issue.fine,
           studentId: issue.student_id,
           bookId: issue.book_id,
           bookTitle: issue.book_title,
@@ -1718,8 +1729,7 @@ function createLibraryServer({
           const issue = database.prepare("SELECT * FROM borrow_records WHERE id = ? AND status = 'issued'").get(issueMatch[1])
           if (!issue) throw Object.assign(new Error('This issue is no longer active.'), { status: 404 })
           const returnDate = new Date().toISOString().slice(0, 10)
-          const lateDays = Math.max(0, Math.floor((Date.parse(`${returnDate}T00:00:00Z`) - Date.parse(`${issue.due_date}T00:00:00Z`)) / 86400000))
-          const fine = lateDays * 2
+          const fine = calculateOverdueFine(issue.due_date, returnDate)
           const title = database.prepare('SELECT title FROM books WHERE id = ?').get(issue.book_id).title
           const studentName = database.prepare('SELECT name FROM users WHERE id = ?').get(issue.student_id)?.name ?? issue.student_name ?? 'Deleted student'
           database.prepare("UPDATE borrow_records SET status = 'returned', return_date = ?, fine = ? WHERE id = ?").run(returnDate, fine, issue.id)

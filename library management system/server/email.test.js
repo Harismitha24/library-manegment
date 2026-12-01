@@ -24,6 +24,7 @@ test('includes book title and existing loan due date in an overdue email', () =>
     name: 'Student',
     filename: 'Engineering Textbook',
     dueDate: '2025-02-01',
+    fineAmount: 4,
   })
 
   assert.equal(message.subject, 'Your LibraAI book loan is overdue')
@@ -31,6 +32,26 @@ test('includes book title and existing loan due date in an overdue email', () =>
   assert.match(message.text, /Due date: 2025-02-01/)
   assert.match(message.html, /Engineering Textbook/)
   assert.match(message.html, /Due date: 2025-02-01/)
+  assert.match(message.text, /Rs\. 2 is added for each overdue day/)
+  assert.match(message.text, /Current fine total: Rs\. 4/)
+  assert.match(message.html, /Current fine total: Rs\. 4/)
+})
+
+test('provides clear due-date email messages for each reminder milestone', () => {
+  const reminders = [
+    { event: 'loan-due-in-two-days', subject: 'Your LibraAI book is due in 2 days' },
+    { event: 'loan-due-tomorrow', subject: 'Your LibraAI book is due tomorrow' },
+    { event: 'loan-due-today', subject: 'Your LibraAI book is due today' },
+  ]
+  const messages = reminders.map(({ event }) => renderNotificationEmail({
+    event,
+    filename: 'Engineering Textbook',
+    dueDate: '2025-02-04',
+  }))
+
+  assert.deepEqual(messages.map((message) => message.subject), reminders.map((reminder) => reminder.subject))
+  assert.match(messages[2].text, /last day/i)
+  assert.match(messages[0].html, /Due date: 2025-02-04/)
 })
 
 test('sends through authenticated Gmail SMTP using a Gmail app password', async () => {

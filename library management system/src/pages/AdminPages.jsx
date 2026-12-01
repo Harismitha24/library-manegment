@@ -41,6 +41,7 @@ export function AdminDashboard() {
   const [recoveryCode, setRecoveryCode] = useState('')
   const issued = database.issues.filter((issue) => issue.status === 'issued')
   const overdue = issued.filter((issue) => dayDifference(issue.dueDate) < 0)
+  const overdueFine = overdue.reduce((sum, issue) => sum + Number(issue.fine || 0), 0)
   const students = database.users.filter((item) => item.role === 'student')
   const bookById = (id) => database.books.find((item) => item.id === id)
   const userById = (id) => database.users.find((item) => item.id === id)
@@ -69,7 +70,7 @@ export function AdminDashboard() {
     <div className="mb-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard label="Total copies" value={database.books.reduce((sum, book) => sum + Number(book.totalCopies || 0), 0)} note={`${database.books.length} unique titles`} icon={LibraryBig} />
       <StatCard label="Copies on loan" value={issued.length} note="currently checked out" icon={ArrowUpRight} tint="lime" />
-      <StatCard label="Overdue" value={overdue.length} note="need a gentle reminder" icon={AlertTriangle} tint={overdue.length ? 'rose' : 'blue'} />
+      <StatCard label="Overdue" value={overdue.length} note={`Rs. ${overdueFine} fine accrued`} icon={AlertTriangle} tint={overdue.length ? 'rose' : 'blue'} />
       <StatCard label="Students" value={students.length} note="registered members" icon={Users} tint="blue" />
     </div>
     <div className="grid gap-5 xl:grid-cols-[1.4fr_.8fr]">
@@ -513,8 +514,7 @@ export function IssueReturnPage() {
         const student = database.users.find((item) => item.id === issue.studentId)
         const book = database.books.find((item) => item.id === issue.bookId)
         const overdue = issue.status === 'issued' && dayDifference(issue.dueDate) < 0
-        const accruedFine = overdue ? Math.abs(dayDifference(issue.dueDate)) * 2 : issue.fine
-        return <tr key={issue.id}><td><div className="font-semibold text-ink">{student?.name ?? issue.studentName ?? 'Unknown student'}</div><div className="mt-1 text-[10px] text-muted">{student?.usn ?? issue.studentUsn ?? '—'}</div></td><td><div className="text-xs font-medium">{book?.title ?? issue.bookTitle ?? 'Removed book'}</div>{book?.subject && <div className="mt-1 text-[10px] text-muted">{book.subject}</div>}</td><td className="text-xs text-muted">{prettyDate(issue.status === 'requested' ? issue.requestDate || issue.issueDate : issue.issueDate)}</td><td className={`text-xs ${overdue ? 'font-semibold text-red-600' : 'text-muted'}`}>{prettyDate(issue.dueDate)}</td><td>{issue.status === 'requested' ? <Badge tone="blue">Requested</Badge> : issue.status === 'rejected' ? <Badge>Declined</Badge> : issue.status === 'returned' ? <div><Badge>Returned</Badge>{issue.fine > 0 && <p className="mt-1 text-[10px] text-red-600">Rs. {issue.fine} fine</p>}</div> : overdue ? <div><Badge tone="danger">Overdue</Badge><p className="mt-1 text-[10px] text-red-600">Rs. {accruedFine} accrued</p></div> : <Badge tone="success">Issued</Badge>}</td><td className="text-right">{issue.status === 'requested' ? <div className="flex justify-end gap-1"><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" onClick={() => reviewRequest(issue, 'approve')}><Check size={13} /> Approve</Button><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" variant="secondary" onClick={() => reviewRequest(issue, 'reject')}><X size={13} /> Reject</Button></div> : issue.status === 'issued' && <Button className="!min-h-8 !px-3 !py-1.5 !text-[10px]" variant="secondary" onClick={() => returnLoan(issue)}><ArrowDownLeft size={13} /> Return</Button>}</td></tr>
+        return <tr key={issue.id}><td><div className="font-semibold text-ink">{student?.name ?? issue.studentName ?? 'Unknown student'}</div><div className="mt-1 text-[10px] text-muted">{student?.usn ?? issue.studentUsn ?? '—'}</div></td><td><div className="text-xs font-medium">{book?.title ?? issue.bookTitle ?? 'Removed book'}</div>{book?.subject && <div className="mt-1 text-[10px] text-muted">{book.subject}</div>}</td><td className="text-xs text-muted">{prettyDate(issue.status === 'requested' ? issue.requestDate || issue.issueDate : issue.issueDate)}</td><td className={`text-xs ${overdue ? 'font-semibold text-red-600' : 'text-muted'}`}>{prettyDate(issue.dueDate)}</td><td>{issue.status === 'requested' ? <Badge tone="blue">Requested</Badge> : issue.status === 'rejected' ? <Badge>Declined</Badge> : issue.status === 'returned' ? <div><Badge>Returned</Badge>{issue.fine > 0 && <p className="mt-1 text-[10px] text-red-600">Rs. {issue.fine} fine</p>}</div> : overdue ? <div><Badge tone="danger">Overdue</Badge><p className="mt-1 text-[10px] text-red-600">Rs. {issue.fine} accrued</p></div> : <Badge tone="success">Issued</Badge>}</td><td className="text-right">{issue.status === 'requested' ? <div className="flex justify-end gap-1"><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" onClick={() => reviewRequest(issue, 'approve')}><Check size={13} /> Approve</Button><Button className="!min-h-8 !px-2.5 !py-1.5 !text-[10px]" variant="secondary" onClick={() => reviewRequest(issue, 'reject')}><X size={13} /> Reject</Button></div> : issue.status === 'issued' && <Button className="!min-h-8 !px-3 !py-1.5 !text-[10px]" variant="secondary" onClick={() => returnLoan(issue)}><ArrowDownLeft size={13} /> Return</Button>}</td></tr>
       })}</tbody></table></div> : <div className="p-5"><EmptyState title={query ? 'No matching records' : 'No issue records yet'} description={query ? 'Try a different USN, student or title.' : 'Books you issue to students will appear here.'} icon={BookOpen} /></div>}
     </section>
   </>
@@ -600,7 +600,7 @@ export function ManageStudents() {
         })}
       </tbody></table></div> : <div className="p-5"><EmptyState title={query ? 'No matching students' : 'No students registered'} description={query ? 'Try another student name or USN.' : 'Students who register will be listed here.'} icon={Users} /></div>}
     </section>
-    <p className="mt-4 flex items-center gap-2 text-[10px] text-muted"><CircleDollarSign size={13} /> Returned issues retain their recorded fines. Late returns accrue Rs. 2 per day.</p>
+    <p className="mt-4 flex items-center gap-2 text-[10px] text-muted"><CircleDollarSign size={13} /> Fine accrues at Rs. 2 per day starting the day after the due date. Returned issues retain the final fine.</p>
     {editing && <Modal title="Edit student profile" description="Update the student's contact and academic details." onClose={() => setEditing(null)}>
       <form className="space-y-4 p-5 sm:p-7" onSubmit={saveStudent}>
         <label className="field-label">Full name<input className="input" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>

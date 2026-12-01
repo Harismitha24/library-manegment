@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, BookOpen, Bookmark, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Flag, LibraryBig, LoaderCircle, Maximize2, Minimize2, Search, Sparkles, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowRight, BookOpen, Bookmark, CalendarDays, Check, ChevronLeft, ChevronRight, CircleDollarSign, Clock3, Copy, Download, Flag, LibraryBig, LoaderCircle, Maximize2, Minimize2, Search, Sparkles, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge, Button, EmptyState, Modal, PageHeader, SearchBox, StatCard } from '../components/Layout'
 import { useApp } from '../context/useApp'
@@ -456,6 +456,7 @@ export function StudentDashboard() {
   const myIssues = database.issues.filter((issue) => issue.studentId === user.id)
   const active = myIssues.filter((issue) => issue.status === 'issued')
   const overdue = active.filter((issue) => dayDifference(issue.dueDate) < 0)
+  const currentFine = active.reduce((sum, issue) => sum + Number(issue.fine || 0), 0)
   const recent = [...myIssues].sort((a, b) => activityDate(b).localeCompare(activityDate(a))).slice(0, 3)
   const bookById = (id) => database.books.find((book) => book.id === id)
 
@@ -485,10 +486,11 @@ export function StudentDashboard() {
       <div className="flex items-center justify-between border-b border-[#edf0ec] px-5 py-4 sm:px-6"><h2 className="font-display text-base font-semibold">Saved books</h2><Link to="/student/books" className="subtle-link">Browse collection <ArrowRight size={14} /></Link></div>
       <div className="divide-y divide-[#edf0ec]">{database.books.filter((book) => database.favourites.includes(book.id)).slice(0, 4).map((book) => <div key={book.id} className="flex items-center gap-3 px-5 py-3 sm:px-6"><div className="book-cover cover-small"><BookOpen size={16} /></div><div><p className="text-xs font-semibold">{book.title}</p><p className="mt-1 text-[10px] text-muted">{book.author}</p></div></div>)}</div>
     </section>}
-    <div className="mb-7 grid gap-3 sm:grid-cols-3">
+    <div className="mb-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard label="Currently borrowed" value={active.length} note="books checked out to you" icon={Bookmark} />
       <StatCard label="Due soon" value={active.filter((issue) => dayDifference(issue.dueDate) >= 0 && dayDifference(issue.dueDate) <= 3).length} note="within the next 3 days" icon={Clock3} tint="lime" />
       <StatCard label="Overdue" value={overdue.length} note={overdue.length ? 'Please return when you can' : 'You’re all caught up'} icon={CalendarDays} tint={overdue.length ? 'rose' : 'blue'} />
+      <StatCard label="Current fine" value={`Rs. ${currentFine}`} note="Rs. 2 per overdue day" icon={CircleDollarSign} tint={currentFine ? 'rose' : 'blue'} />
     </div>
     <section className="card overflow-hidden">
       <div className="flex items-center justify-between border-b border-[#edf0ec] px-5 py-5 sm:px-6">
@@ -661,6 +663,7 @@ export function MyBooks() {
             <div className={`book-cover cover-${index % 5} h-14 w-12 shrink-0`}><BookOpen size={19} /></div>
             <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold">{book?.title ?? issue.bookTitle ?? 'Removed book'}</h3><p className="mt-1 text-xs text-muted">{book?.author ?? '—'}</p><p className="mt-2 text-[10px] text-muted">{issue.status === 'requested' ? `Requested ${dateLabel(issue.issueDate)} · awaiting librarian approval` : issue.status === 'rejected' ? `Requested ${dateLabel(issue.issueDate)} · request declined` : `Issued ${dateLabel(issue.issueDate)} · Due ${dateLabel(issue.dueDate)} · Returned ${dateLabel(issue.returnDate)}`}</p></div>
             <div className="flex items-center justify-between gap-4 sm:min-w-[180px] sm:justify-end">
+              {issue.fine > 0 && <span className="text-xs font-semibold text-red-600">Fine: Rs. {issue.fine}</span>}
               {issue.status === 'requested' ? <Badge tone="blue">Pending</Badge> : issue.status === 'returned' ? <Badge tone="neutral">Returned {dateLabel(issue.returnDate)}</Badge> : isLate ? <span className="text-xs font-semibold text-red-600">{Math.abs(days)} {Math.abs(days) === 1 ? 'day' : 'days'} overdue</span> : <span className="text-xs font-medium text-forest">{days === 0 ? 'Due today' : `${days} days remaining`}</span>}
               <Badge tone={issue.status === 'requested' ? 'blue' : issue.status === 'returned' || issue.status === 'rejected' ? 'neutral' : isLate ? 'danger' : 'success'}>{issue.status === 'requested' ? 'Requested' : issue.status === 'rejected' ? 'Declined' : issue.status === 'returned' ? 'Returned' : isLate ? 'Overdue' : 'Issued'}</Badge>
             </div>

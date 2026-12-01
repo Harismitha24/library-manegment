@@ -102,6 +102,7 @@ test('secures roles and keeps circulation counts in sync', async () => {
   })
   assert.equal(librarianLogin.response.status, 200)
   assert.equal(librarianLogin.body.user.id, setup.body.user.id)
+  assert.ok(emailNotifications.some((notification) => notification.event === 'welcome' && notification.to === 'librarian@example.edu'))
   assert.match(librarianLogin.response.headers.get('set-cookie'), /Max-Age=31536000/)
   const librarianSession = await request('/api/auth/session', { cookie: librarianLogin.cookie })
   assert.equal(librarianSession.body.user.id, setup.body.user.id)
@@ -114,6 +115,7 @@ test('secures roles and keeps circulation counts in sync', async () => {
     body: JSON.stringify({ identifier: 'lib-desk-001', password: 'secure-password', role: 'librarian' }),
   })
   assert.equal(legacyLibrarianLogin.response.status, 200)
+  assert.equal(emailNotifications.filter((notification) => notification.event === 'welcome' && notification.to === 'librarian@example.edu').length, 1)
   const migratedHash = database.prepare('SELECT password_hash FROM users WHERE id = ?').get(setup.body.user.id).password_hash
   assert.match(migratedHash, /^[0-9a-f]+:[0-9a-f]+$/)
   const incorrectLibrarianPassword = await request('/api/auth/login', {
@@ -138,6 +140,7 @@ test('secures roles and keeps circulation counts in sync', async () => {
   assert.ok(emailNotifications.some((notification) => notification.event === 'welcome' && notification.to === 'student@example.edu'))
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(emailFailures.length, 1)
+  assert.equal(emailNotifications.filter((notification) => notification.event === 'welcome' && notification.to === 'student@example.edu').length, 1)
   const incorrectStudentPassword = await request('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ identifier: 'STU001', password: 'incorrect-password', role: 'student' }),
@@ -355,6 +358,8 @@ test('secures roles and keeps circulation counts in sync', async () => {
     body: JSON.stringify({ identifier: 'STU001', password: 'student-password', role: 'student' }),
   })
   assert.equal(requestFlowLogin.response.status, 200)
+  assert.ok(emailNotifications.some((notification) => notification.event === 'welcome' && notification.to === 'student@example.edu'))
+  assert.equal(emailNotifications.filter((notification) => notification.event === 'welcome' && notification.to === 'student@example.edu').length, 1)
   registration.cookie = requestFlowLogin.cookie
   assert.ok((await request('/api/database', { cookie: registration.cookie })).body.notifications.some((item) => item.type === 'book_request_update' && item.relatedId === requested.body.id))
   const approvedLibrarianDatabase = await request('/api/database', { cookie: adminCookie })
@@ -374,12 +379,13 @@ test('secures roles and keeps circulation counts in sync', async () => {
   database.prepare('UPDATE borrow_records SET due_date = ? WHERE id = ?').run(overdueDate, requested.body.id)
   const overdueStudentDatabase = await request('/api/database', { cookie: registration.cookie })
   assert.ok(overdueStudentDatabase.body.notifications.some((item) => item.type === 'overdue' && item.relatedId === requested.body.id && item.message.includes('Overdue: return Test Book')))
+  assert.equal(overdueStudentDatabase.body.issues.find((item) => item.id === requested.body.id).fine, 2)
   const overdueLibrarianDatabase = await request('/api/database', { cookie: adminCookie })
   assert.ok(overdueLibrarianDatabase.body.notifications.some((item) => item.type === 'overdue' && item.relatedId === requested.body.id && item.message.includes('Overdue: Updated Student has not returned Test Book')))
 
   const approvedReturn = await request(`/api/issues/${requested.body.id}/return`, { method: 'POST', cookie: adminCookie })
   assert.equal(approvedReturn.response.status, 200)
-  assert.ok(approvedReturn.body.fine > 0)
+  assert.equal(approvedReturn.body.fine, 2)
   const afterApprovedReturn = await request('/api/database', { cookie: adminCookie })
   assert.equal(afterApprovedReturn.body.books.find((item) => item.id === book.body.id).availableCopies, 1)
   assert.equal(afterApprovedReturn.body.issues.find((item) => item.id === requested.body.id).returnDate, approvedReturn.body.returnDate)
@@ -784,7 +790,7 @@ test('uploads, previews, edits, secures, and deletes managed office resources', 
       body: JSON.stringify({ name: 'Other Student', usn: 'DOCSTU2', email: 'other@example.edu', department: 'Mathematics', password: 'student-password' }),
     })
     assert.equal(admin.response.status, 200)
-    assert.equal(emailNotifications.filter((notification) => notification.event === 'welcome').length, 2)
+    assert.equal(emailNotifications.filter((notification) => notification.event === 'welcome').length, 3)
 
     const categoryUploadSpecs = [
       { category: 'E-Books', type: 'pdf', fileName: 'ebook.pdf', contents: createTextPdf('Ohms law states that voltage equals current times resistance. The summary should include Ohms law and electrical engineering revision notes.') },

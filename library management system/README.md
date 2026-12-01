@@ -248,9 +248,9 @@ GMAIL_APP_PASSWORD=your-16-character-google-app-password
 
 Enable 2-Step Verification on the Google account, then create an App Password in your Google Account security settings and use it as `GMAIL_APP_PASSWORD`. Do not use your regular Gmail password or expose either variable in frontend settings, `VITE_*` variables, or source code. Email notifications remain disabled until both variables are configured.
 
-### Automatic overdue loan reminders
+### Automatic book due-date reminders
 
-The API process checks active issued book loans every 15 minutes and sends one overdue email to the student's current registered email. It uses the existing `borrow_records.due_date` and `settings` table to track sent reminders; no new due-date field or table is added. Dates follow the app's existing UTC calendar-day logic: a loan is overdue after its due-date day has passed. The scheduler starts with the API process used by the Railway Docker deployment and runs independently of student sessions or the website being open. SMTP delivery failures are logged and retried on a later check.
+The API process checks active issued book loans every 15 minutes and emails the student's current registered address once each at 2 days before the due date, 1 day before, and on the due date (the last day to return it). Starting the next day, a fine of Rs. 2 accrues per overdue day, and the student receives one email each day with the current total. The current fine is shown in the student dashboard and librarian issue records; the final fine is saved when the book is returned. Daily emails are tracked in the existing `settings` table. Dates use the app's UTC calendar-day logic. The scheduler runs with the API process independently of student sessions or the website being open. SMTP failures are logged and retried on a later check.
 
 ## Server environment settings
 

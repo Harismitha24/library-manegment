@@ -28,8 +28,26 @@ const emailTemplates = {
   'overdue-loan': {
     subject: 'Your LibraAI book loan is overdue',
     heading: 'Your book is overdue',
-    message: 'Our records show that the book below is past its due date. Please return it to the library or contact a librarian if you have already returned it.',
+    message: 'Our records show that the book below is past its due date. A fine of Rs. 2 is added for each overdue day. Please return it to the library or contact a librarian if you have already returned it.',
     documentLabel: 'Overdue book',
+  },
+  'loan-due-in-two-days': {
+    subject: 'Your LibraAI book is due in 2 days',
+    heading: 'Your book is due in 2 days',
+    message: 'This is a reminder that the book below is due in 2 days. Please return it by the due date to avoid an overdue loan.',
+    documentLabel: 'Book due soon',
+  },
+  'loan-due-tomorrow': {
+    subject: 'Your LibraAI book is due tomorrow',
+    heading: 'Your book is due tomorrow',
+    message: 'This is a reminder that the book below is due tomorrow. Please return it by the due date to avoid an overdue loan.',
+    documentLabel: 'Book due soon',
+  },
+  'loan-due-today': {
+    subject: 'Your LibraAI book is due today',
+    heading: 'Your book is due today',
+    message: 'Today is the last day to return the book below before it becomes overdue. Please return it today.',
+    documentLabel: 'Book due today',
   },
 }
 
@@ -43,21 +61,25 @@ function escapeHtml(value) {
   })[character])
 }
 
-function renderNotificationEmail({ event, filename = '', name = '', dueDate = '' }) {
+function renderNotificationEmail({ event, filename = '', name = '', dueDate = '', fineAmount = null }) {
   const template = emailTemplates[event]
   if (!template) throw new Error(`Unknown LibraAI email notification: ${event}`)
   const safeName = escapeHtml(name)
   const safeFilename = escapeHtml(filename)
+  const fineDetails = Number.isSafeInteger(fineAmount) && fineAmount >= 0
+    ? `Current fine total: Rs. ${fineAmount}`
+    : ''
   const greeting = safeName ? `Hello ${safeName},` : 'Hello,'
   const textGreeting = name ? `Hello ${name},` : 'Hello,'
   const documentBlock = template.documentLabel && safeFilename
-    ? `<tr><td style="padding:18px 20px;background:#101914;border:1px solid #26382c;border-radius:10px"><div style="font-size:11px;line-height:16px;color:#a6b5aa;text-transform:uppercase;letter-spacing:1px">${template.documentLabel}</div><div style="padding-top:6px;color:#f2f7f3;font-size:15px;line-height:22px;word-break:break-word">${safeFilename}</div>${dueDate ? `<div style="padding-top:8px;color:#a6b5aa;font-size:13px;line-height:20px">Due date: ${escapeHtml(dueDate)}</div>` : ''}</td></tr><tr><td style="height:20px"></td></tr>`
+    ? `<tr><td style="padding:18px 20px;background:#101914;border:1px solid #26382c;border-radius:10px"><div style="font-size:11px;line-height:16px;color:#a6b5aa;text-transform:uppercase;letter-spacing:1px">${template.documentLabel}</div><div style="padding-top:6px;color:#f2f7f3;font-size:15px;line-height:22px;word-break:break-word">${safeFilename}</div>${dueDate ? `<div style="padding-top:8px;color:#a6b5aa;font-size:13px;line-height:20px">Due date: ${escapeHtml(dueDate)}</div>` : ''}${fineDetails ? `<div style="padding-top:8px;color:#f2f7f3;font-size:13px;line-height:20px">${fineDetails}</div>` : ''}</td></tr><tr><td style="height:20px"></td></tr>`
     : ''
   const text = [
     template.heading,
     '',
     textGreeting,
     template.message,
+    ...(fineDetails ? ['', fineDetails] : []),
     ...(template.documentLabel && filename ? ['', `${template.documentLabel}: ${filename}`, ...(dueDate ? [`Due date: ${dueDate}`] : [])] : []),
     '',
     'LibraAI | Your library, ready to learn.',
@@ -100,7 +122,7 @@ function createEmailService({ env = process.env, transport, createTransport = no
   }) : null)
   let configurationWarningLogged = false
 
-  async function send({ to, event, filename = '', name = '', dueDate = '' }) {
+  async function send({ to, event, filename = '', name = '', dueDate = '', fineAmount = null }) {
     if (!to) return false
     if (!mailTransport || !emailAddress || !appPassword) {
       if (!configurationWarningLogged) {
@@ -109,7 +131,7 @@ function createEmailService({ env = process.env, transport, createTransport = no
       }
       return false
     }
-    const message = renderNotificationEmail({ event, filename, name, dueDate })
+    const message = renderNotificationEmail({ event, filename, name, dueDate, fineAmount })
     await mailTransport.sendMail({
       from: { name: 'LibraAI', address: emailAddress },
       to,
