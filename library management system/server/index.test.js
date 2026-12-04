@@ -33,10 +33,15 @@ const database = createDatabase(':memory:')
 const uploadPath = mkdtempSync(join(tmpdir(), 'libraai-api-test-'))
 const emailNotifications = []
 const emailFailures = []
+let failStudentWelcomeOnce = true
 const emailService = {
   send: async (notification) => {
     emailNotifications.push(notification)
-    if (notification.event === 'welcome' && notification.to === 'student@example.edu') throw new Error('Test SMTP failure.')
+    if (notification.event === 'welcome' && notification.to === 'student@example.edu' && failStudentWelcomeOnce) {
+      failStudentWelcomeOnce = false
+      throw new Error('Test SMTP failure.')
+    }
+    return true
   },
 }
 const { server } = createLibraryServer({
@@ -141,6 +146,7 @@ test('secures roles and keeps circulation counts in sync', async () => {
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(emailFailures.length, 1)
   assert.equal(emailNotifications.filter((notification) => notification.event === 'welcome' && notification.to === 'student@example.edu').length, 1)
+  assert.equal(database.prepare('SELECT value FROM settings WHERE key = ?').get(`email_welcome:${studentId}`), undefined)
   const incorrectStudentPassword = await request('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ identifier: 'STU001', password: 'incorrect-password', role: 'student' }),
@@ -359,7 +365,7 @@ test('secures roles and keeps circulation counts in sync', async () => {
   })
   assert.equal(requestFlowLogin.response.status, 200)
   assert.ok(emailNotifications.some((notification) => notification.event === 'welcome' && notification.to === 'student@example.edu'))
-  assert.equal(emailNotifications.filter((notification) => notification.event === 'welcome' && notification.to === 'student@example.edu').length, 1)
+  assert.equal(emailNotifications.filter((notification) => notification.event === 'welcome' && notification.to === 'student@example.edu').length, 2)
   registration.cookie = requestFlowLogin.cookie
   assert.ok((await request('/api/database', { cookie: registration.cookie })).body.notifications.some((item) => item.type === 'book_request_update' && item.relatedId === requested.body.id))
   const approvedLibrarianDatabase = await request('/api/database', { cookie: adminCookie })
@@ -742,6 +748,7 @@ test('uploads, previews, edits, secures, and deletes managed office resources', 
       send: async (notification) => {
         emailNotifications.push(notification)
         if (notification.to === 'mail-failure@example.edu') throw new Error('Test SMTP failure.')
+        return true
       },
     },
     logger: { error: (...details) => emailFailures.push(details) },

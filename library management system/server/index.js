@@ -783,26 +783,35 @@ function createLibraryServer({
   logger = console,
 } = {}) {
   function notifyEmail(notification) {
-    try {
-      const result = emailService.send(notification)
-      if (result && typeof result.catch === 'function') {
-        void result.catch((error) => logger.error('LibraAI email notification failed.', {
-          event: notification.event,
-          error: error.message ?? String(error),
-        }))
-      }
-    } catch (error) {
+    function logFailure(error) {
       logger.error('LibraAI email notification failed.', {
         event: notification.event,
         error: error.message ?? String(error),
       })
     }
+
+    try {
+      return Promise.resolve(emailService.send(notification)).then((sent) => sent === true, (error) => {
+        logFailure(error)
+        return false
+      })
+    } catch (error) {
+      logFailure(error)
+      return Promise.resolve(false)
+    }
   }
   function notifyWelcomeOnce(user) {
     if (!user.email) return
     const key = `email_welcome:${user.id}`
-    const claimed = database.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, 'sent').changes === 1
-    if (claimed) notifyEmail({ to: user.email, name: user.name, event: 'welcome' })
+    const claimed = database.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, 'sending').changes === 1
+    if (!claimed) return
+    void notifyEmail({ to: user.email, name: user.name, event: 'welcome' }).then((sent) => {
+      if (sent) {
+        database.prepare("UPDATE settings SET value = 'sent' WHERE key = ? AND value = 'sending'").run(key)
+      } else {
+        database.prepare("DELETE FROM settings WHERE key = ? AND value = 'sending'").run(key)
+      }
+    })
   }
   function notifyActiveStudentsAboutPdf(filename, accessType, department) {
     const students = accessType === 'restricted'

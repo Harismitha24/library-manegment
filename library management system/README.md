@@ -237,7 +237,7 @@ Uploaded PDFs used only for temporary summarization are processed for that reque
 
 ## Email notifications
 
-The API can send welcome, PDF upload, summary completion, and new library PDF notifications through Gmail SMTP. Email delivery runs in the background; mail failures are logged and do not interrupt registration, uploads, or summarization. New library PDF emails go to active students who can access that resource.
+The API can send welcome, PDF upload, summary completion, and new library PDF notifications through Gmail SMTP. Welcome emails are sent once after account setup or registration; a failed delivery can be retried on a later successful login. The API does not send an email on every login. Other email delivery runs in the background; mail failures are logged and do not interrupt registration, uploads, or summarization. New library PDF emails go to active students who can access that resource.
 
 Add these server-only variables in Railway:
 
